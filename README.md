@@ -1,0 +1,36 @@
+# GolGol Launcher
+
+**By Hakkan · Android 11 and newer**
+
+Put your favorite apps on a 3D sphere. Spin it to browse, tap an icon to open it, or pin a smaller collection to your home screen.
+
+![GolGol Launcher globe illustration](docs/images/sphere-concept.webp)
+
+## Make it yours
+
+- **Live wallpaper** puts the interactive sphere on your home screen. Choose which apps appear, then set its position, icon size, and rotation speed.
+- **Sphere widgets** let you pin separate collections for things like work, music, or travel. Each collection can have its own icon, background, and layout.
+- **Preferences** lets you choose an installed icon pack, set a frame-rate target, and toggle haptic feedback.
+
+## Wallpapers
+
+**Violet Transit** is the default for the live sphere. Open **Live wallpaper → Sphere background → Wallpaper gallery** to preview Tidal Chart, Contour Lines, or Kiln Sun. You can also pick one from a widget's **Sphere Background** setting.
+
+![Four wallpaper designs with Violet Transit marked as the default](docs/images/wallpaper-gallery.webp)
+
+## Build and install
+
+Install JDK 17 and Android SDK Platform 35. Open the project in Android Studio and run the `app` configuration, or build and install a debug APK from the command line.
+
+```sh
+./gradlew testDebugUnitTest assembleDebug
+adb install app/build/outputs/apk/debug/app-debug.apk
+```
+
+The Android package is `dev.hakkan.golgollauncher`. Enable the live sphere in the app and confirm it in Android's wallpaper preview.
+
+## Source and license
+
+See the [feature guide](features.md) for configuration details and the [release guide](PUBLISHING.md) for distribution. GolGol Launcher is distributed under [GPLv3](LICENSE).
+
+GolGol Launcher is a modified version of an existing GPLv3 Android launcher. The November 30, 2026 update changed the app identity, Android package, settings UI, icons, wallpaper collection, documentation, and release metadata.

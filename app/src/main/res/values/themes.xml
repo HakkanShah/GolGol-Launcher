@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.GolGolLauncher" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/golgol_primary</item>
+        <item name="colorOnPrimary">@color/golgol_on_primary</item>
+        <item name="colorPrimaryContainer">@color/golgol_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/golgol_on_primary_container</item>
+        <item name="colorSecondary">@color/golgol_secondary</item>
+        <item name="colorOnSecondary">@color/golgol_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/golgol_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/golgol_on_secondary_container</item>
+        <item name="colorTertiary">@color/golgol_tertiary</item>
+        <item name="colorOnTertiary">@color/golgol_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/golgol_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/golgol_on_tertiary_container</item>
+        <item name="colorSurface">@color/golgol_surface</item>
+        <item name="colorSurfaceVariant">@color/golgol_surface_variant</item>
+        <item name="colorOnSurface">@color/golgol_on_surface</item>
+        <item name="colorOnSurfaceVariant">@color/golgol_on_surface_variant</item>
+        <item name="colorOutline">@color/golgol_outline</item>
+        <item name="colorOutlineVariant">@color/golgol_outline_variant</item>
+        <item name="android:colorBackground">@color/golgol_background</item>
+        <item name="android:textColorPrimary">@color/golgol_on_surface</item>
+        <item name="android:textColorSecondary">@color/golgol_on_surface_variant</item>
+    </style>
+
+    <!-- Settings theme: Material 3 with a MaterialToolbar (NoActionBar) for
+         proper edge-to-edge inset handling on Android 15+. The MaterialToolbar
+         is declared in activity_settings.xml and registered via setSupportActionBar. -->
+    <style name="Theme.GolGolLauncher.Settings" parent="Theme.GolGolLauncher">
+        <item name="preferenceTheme">@style/PreferenceThemeOverlay</item>
+    </style>
+
+    <!-- Sphere Mode theme: NoActionBar, fully transparent/black window background
+         so the libGDX GL surface fills the entire screen without a white flash.
+         Edge-to-edge is configured in SphereModeActivity via WindowCompat. -->
+    <style name="Theme.GolGolLauncher.SphereMode" parent="Theme.GolGolLauncher">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowFullscreen">false</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+    <style name="Theme.GolGolLauncher.BlurPreviewDialog" parent="Theme.Material3.DayNight.Dialog">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+    
+    <style name="Theme.GolGolLauncher.TransparentFullscreen" parent="Theme.GolGolLauncher">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+</resources>

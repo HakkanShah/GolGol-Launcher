@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="golgol_primary">#6041A4</color>
+    <color name="golgol_on_primary">#FFFFFF</color>
+    <color name="golgol_primary_container">#E9DEFF</color>
+    <color name="golgol_on_primary_container">#281354</color>
+    <color name="golgol_secondary">#4F6248</color>
+    <color name="golgol_on_secondary">#FFFFFF</color>
+    <color name="golgol_secondary_container">#DCE8D3</color>
+    <color name="golgol_on_secondary_container">#263721</color>
+    <color name="golgol_tertiary">#76531D</color>
+    <color name="golgol_on_tertiary">#FFFFFF</color>
+    <color name="golgol_tertiary_container">#F4E2BE</color>
+    <color name="golgol_on_tertiary_container">#422D0D</color>
+    <color name="golgol_background">#F8F6FB</color>
+    <color name="golgol_surface">#FFFCFF</color>
+    <color name="golgol_surface_variant">#EFEBF6</color>
+    <color name="golgol_on_surface">#201C26</color>
+    <color name="golgol_on_surface_variant">#575062</color>
+    <color name="golgol_outline">#766E83</color>
+    <color name="golgol_outline_variant">#DDD6EA</color>
+</resources>

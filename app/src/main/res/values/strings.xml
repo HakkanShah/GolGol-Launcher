@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fork_credit">GolGol Launcher by Hakkan</string>
+    <string name="maintainer_name">Hakkan</string>
+    <string name="app_name">GolGol Launcher</string>
+    <string name="settings_title">GolGol Launcher Settings</string>
+    <string name="wallpaper_description">A true 3D orbital sphere populated by your chosen app icons. Supports 120Hz, Fibonacci distribution, visual grouping, and native app launching.</string>
+
+    <string name="dashboard_wallpaper">Live wallpaper</string>
+    <string name="dashboard_wallpaper_summary">Choose apps, layout, and background.</string>
+    <string name="dashboard_widgets">Sphere widgets</string>
+    <string name="dashboard_widgets_summary">Pin your own groups of apps.</string>
+    <string name="dashboard_preferences">Preferences</string>
+    <string name="dashboard_icon_pack">Icon pack</string>
+    <string name="dashboard_frame_rate">Frame rate</string>
+    <string name="dashboard_haptics">Haptic feedback</string>
+    <string name="dashboard_credit_version">GolGol Launcher by Hakkan · v%1$s</string>
+    <string name="wallpaper_compatibility_title">Launcher compatibility</string>
+    <string name="wallpaper_compatibility_summary">Some launchers, including One UI, limit how live wallpaper gestures work.</string>
+
+    <string name="wallpaper_gallery">Wallpaper gallery</string>
+    <string name="wallpaper_background">Sphere background</string>
+    <string name="wallpaper_pick_photo">Choose a photo</string>
+    <string name="wallpaper_device_photo">Set a device photo</string>
+    <string name="wallpaper_reset">Reset sphere background</string>
+    <string name="wallpaper_default">Default background</string>
+    <string name="wallpaper_live_default">Violet Transit · default</string>
+    <string name="wallpaper_custom_set">Custom background</string>
+    <string name="wallpaper_use">Use wallpaper</string>
+    <string name="wallpaper_tidal_chart">Tidal Chart</string>
+    <string name="wallpaper_contour_lines">Contour Lines</string>
+    <string name="wallpaper_kiln_sun">Kiln Sun</string>
+    <string name="wallpaper_violet_transit">Violet Transit</string>
+    <string name="wallpaper_save_failed">Could not save the sphere background.</string>
+
+    <!-- Apply Wallpaper -->
+    <string name="pref_apply_wallpaper_title_inactive">Apply</string>
+    <string name="toast_apply_wallpaper_unavailable">Open system wallpaper settings to re-apply the sphere.</string>
+
+    <!-- App Selection -->
+    <string name="pref_category_apps">App Selection</string>
+    <string name="pref_select_apps_title">Select Apps</string>
+    <string name="pref_select_apps_summary">Choose which apps appear on the 3D sphere</string>
+
+    <!-- Groups -->
+    <string name="pref_category_widgets">Widget Sphere</string>
+    <string name="pref_manage_widgets_title">Manage Widgets</string>
+    <string name="pref_manage_widgets_summary">Create colored folders to cluster apps on the widget sphere</string>
+
+    <!-- Background -->
+    <string name="pref_category_background">Background</string>
+    <string name="pref_background_title">Background image</string>
+    <string name="summary_background_set">Custom photo — tap to change or remove</string>
+    <string name="summary_background_not_set">Violet Transit — tap to choose a photo</string>
+    <string name="pref_system_wallpaper_title_granted">Real wallpaper visible ✓</string>
+    <string name="pref_system_wallpaper_summary_granted">Without a custom photo, your system wallpaper shows behind the sphere</string>
+    <string name="pref_system_wallpaper_title_denied">Show my real wallpaper</string>
+    <string name="pref_system_wallpaper_summary_denied">Allow access so your current wallpaper can appear behind the sphere (no custom photo needed)</string>
+
+    <!-- Sphere -->
+    <string name="pref_category_sphere">Sphere</string>
+    <string name="pref_active_page_title">Sphere page</string>
+    <string name="pref_active_page_summary">Home screen page that shows the sphere (1 = first page). Android doesn\'t let apps add launcher pages — create extra pages by dragging any app icon to the screen\'s right edge, then pick its number here.</string>
+    <string name="pref_sphere_radius_title">Sphere Size</string>
+    <string name="pref_sphere_radius_summary">Adjust the radius of the 3D sphere</string>
+    <string name="pref_icon_size_title">Icon Size</string>
+    <string name="pref_icon_size_summary">Adjust the size of app icons on the sphere</string>
+    <string name="pref_rotation_speed_title">Rotation speed</string>
+    <string name="pref_rotation_speed_summary">Idle spin and fling momentum multiplier (100 = 1×)</string>
+    <string name="pref_gesture_tips_title">Gesture tips</string>
+    <string name="pref_gesture_tips_summary">Spin the sphere without fighting the launcher</string>
+
+    <!-- Performance -->
+    <string name="pref_category_performance">Performance</string>
+    <string name="pref_target_fps_title">Target Frame Rate</string>
+    <string name="pref_target_fps_summary">Higher values are smoother but use more battery</string>
+
+    <!-- Inline stepper content descriptions -->
+    <string name="stepper_decrement">Decrease page number</string>
+    <string name="stepper_increment">Increase page number</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_gesture_tips_title">Spinning the sphere</string>
+    <string name="dialog_gesture_tips_message">Two-finger drag — use two fingers to spin the sphere. The launcher ignores multi-finger touches, so this is the conflict-free way to rotate.\n\nOne-finger drag — Android gives the launcher first claim on single-finger swipes, so the launcher always reacts too (page switching, app drawer, notification panel). No app can override this.\n\nLast home page trick — place the sphere on your last home screen page. Swiping right-to-left there has no further page to switch to, so the sphere gets the gesture.\n\nOne UI tip — go to Home screen settings and turn off \"Swipe down for notification panel\" to stop the panel appearing while you spin. For deeper control, Good Lock → Home Up lets you remap home screen gestures.</string>
+    <string name="dialog_gesture_tips_ok">Got it</string>
+    <string name="dialog_widget_name_hint">Widget name (e.g., Social)</string>
+    <string name="dialog_delete_confirm">Delete widget &#8220;%1$s&#8221;?</string>
+    <string name="dialog_delete_confirm_msg">Are you sure you want to delete this widget?</string>
+
+    <!-- Buttons -->
+    <string name="btn_save">Save</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="btn_delete_widget">Delete</string>
+
+    <!-- Toasts -->
+    <string name="toast_saved">Settings saved. Wallpaper will update.</string>
+    <string name="toast_widget_name_empty">Please enter a widget name.</string>
+    <string name="toast_widget_exists">A widget with this name already exists.</string>
+    <string name="toast_widget_deleted">Widget deleted.</string>
+
+    <!-- Background toasts -->
+    <string name="toast_background_saved">Background image saved.</string>
+    <string name="toast_background_failed">Could not load that image.</string>
+    <string name="background_choose_new">Choose new photo</string>
+    <string name="background_remove">Remove photo</string>
+    <string name="background_remove_cancel">Cancel</string>
+
+    <!-- Summaries -->
+    <string name="summary_apps_selected">%1$d apps selected</string>
+    <string name="summary_no_apps">No apps selected — tap to choose</string>
+    <string name="summary_widgets_count">%1$d widgets configured</string>
+    <string name="summary_no_widgets">No widgets — tap to create</string>
+
+    <!-- Fragment / UI titles -->
+    <string name="search_apps_hint">Search apps…</string>
+    <string name="title_widgets">Widgets</string>
+    <string name="title_new_widget">New Widget</string>
+    <string name="title_edit_widget">Edit Widget</string>
+    <string name="fab_new_widget">New Widget</string>
+    <string name="empty_widgets">No widgets yet.\nTap + to create one.</string>
+    <string name="member_in_other_group">Already in %1$s</string>
+    <string name="group_member_count">%1$d apps</string>
+    <string name="wallpaper_hint_no_apps">Open GolGol Launcher settings\nto pick your apps</string>
+
+    <!-- Sphere Mode activity -->
+    <string name="sphere_mode_open_settings">Open settings</string>
+
+    <!-- Permission onboarding dialog -->
+    <string name="onboarding_title">Let GolGol Launcher work fully</string>
+    <string name="onboarding_item_a11y">• Exact page detection — reads only your launcher\'s page indicator so the sphere knows which home screen you\'re on.</string>
+    <string name="onboarding_item_storage">• Wallpaper background — your current wallpaper appears behind the sphere (no photo needed).</string>
+    <string name="onboarding_btn_enable_page_detection">Enable page detection</string>
+    <string name="onboarding_btn_wallpaper_access">Wallpaper access</string>
+    <string name="onboarding_btn_grant_access">Grant access</string>
+    <string name="onboarding_btn_later">Later</string>
+
+    <!-- Accessibility service description (shown in Settings → Accessibility) -->
+    <string name="a11y_service_description">Reads the Samsung launcher\'s page indicator (e.g. "Page 1 of 4") to show the 3D sphere on the correct home page and to detect when the app drawer is open. Only the launcher\'s page indicator is read — no other app content is accessed.</string>
+
+    <string name="accessibility_service_description">Detects home screen page numbers, recents overview, and app drawer state for GolGol Launcher 3D permanent sphere.</string>
+
+    <!-- Exact page detection preference category -->
+    <string name="pref_category_sphere_detection">Launcher Integration</string>
+
+    <!-- Exact page detection preference (Sphere category) -->
+    <string name="pref_exact_page_detection_title_disabled">Exact page detection</string>
+    <string name="pref_exact_page_detection_title_enabled">Exact page detection ✓</string>
+    <string name="pref_exact_page_detection_summary_disabled">One UI doesn\'t tell wallpapers which page you\'re on. Enable the GolGol Launcher accessibility service so the sphere knows the exact page and the app drawer — it reads only the launcher\'s page indicator.</string>
+    <string name="pref_exact_page_detection_summary_enabled">Reading the launcher page indicator</string>
+    <string name="selected_count">%1$d selected</string>
+    <string name="picker_select_all">Select all</string>
+    <string name="picker_clear_all">Clear all</string>
+
+    <!-- Group color names (in palette order) -->
+    <string-array name="group_color_names">
+        <item>Cedar</item>
+        <item>Moss</item>
+        <item>Terracotta</item>
+        <item>Rosewood</item>
+        <item>Slate Blue</item>
+        <item>Ochre</item>
+        <item>Graphite</item>
+        <item>Sage</item>
+    </string-array>
+
+    <string-array name="target_fps_entries">
+        <item>60 FPS (Battery Saver)</item>
+        <item>90 FPS (Balanced)</item>
+        <item>120 FPS (Ultra Smooth)</item>
+    </string-array>
+
+    <string-array name="target_fps_values">
+        <item>60</item>
+        <item>90</item>
+        <item>120</item>
+    </string-array>
+
+    <!-- Permanent Sphere -->
+    <string name="title_permanent_sphere">Permanent Sphere</string>
+    <string name="pref_permanent_sphere_enabled">Show Permanent Sphere</string>
+
+    <string name="dashboard_home_title">Your app sphere</string>
+    <string name="dashboard_home_summary">Spin to browse. Tap to launch.</string>
+    <string name="dashboard_preview">Try the sphere</string>
+    <string name="dashboard_customize">Customize</string>
+    <string name="dashboard_haptics_summary">Feel a tap when opening apps and widgets.</string>
+    <string name="sphere_visibility">Show the live sphere</string>
+    <string name="sphere_visibility_summary">Control the sphere’s visibility on your home screen.</string>
+    <string name="sphere_preview_apply">Preview and apply</string>
+    <string name="sphere_appearance">Appearance</string>
+    <string name="sphere_motion">Size and motion</string>
+    <string name="sphere_apps">Apps on the sphere</string>
+    <string name="sphere_position">Sphere position</string>
+    <string name="sphere_icon_size">Icon size</string>
+    <string name="sphere_rotation">Rotation speed</string>
+    <string name="sphere_advanced_show">Show advanced settings</string>
+    <string name="sphere_advanced_hide">Hide advanced settings</string>
+    <string name="sphere_pages">Home screen pages</string>
+    <string name="sphere_active_page">Sphere page</string>
+    <string name="sphere_active_page_summary">Page that shows the sphere</string>
+    <string name="sphere_total_pages">Total home pages</string>
+    <string name="sphere_total_pages_summary">Pages in your launcher</string>
+    <string name="decrement_active_page">Previous sphere page</string>
+    <string name="increment_active_page">Next sphere page</string>
+    <string name="decrement_total_pages">Decrease total pages</string>
+    <string name="increment_total_pages">Increase total pages</string>
+    <string name="sphere_gestures">Gestures</string>
+    <string name="sphere_block">Block launcher gestures</string>
+    <string name="sphere_block_summary">Keep home screen gestures from interrupting sphere rotation.</string>
+    <string name="sphere_radius">Gesture capture area</string>
+    <string name="sphere_picker_unavailable">Android’s live wallpaper preview is unavailable.</string>
+    <string name="sphere_slider_value">%1$s · %2$d%%</string>
+</resources>

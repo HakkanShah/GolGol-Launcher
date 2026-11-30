@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fillViewport="true" android:clipToPadding="false">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingHorizontal="20dp"
+        android:paddingTop="12dp" android:paddingBottom="28dp">
+        <com.google.android.material.card.MaterialCardView
+            style="@style/Widget.GolGol.SettingsCard"
+            app:cardBackgroundColor="?attr/colorSurfaceVariant">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:padding="18dp">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:gravity="center_vertical">
+                    <LinearLayout style="@style/Widget.GolGol.DashboardRowText" android:layout_marginStart="0dp">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:accessibilityHeading="true" android:text="@string/dashboard_home_title"
+                            android:textAppearance="?attr/textAppearanceHeadlineSmall"
+                            android:textColor="?attr/colorOnSurface" />
+                        <TextView style="@style/Widget.GolGol.DashboardSummary"
+                            android:layout_marginTop="6dp" android:text="@string/dashboard_home_summary" />
+                    </LinearLayout>
+                    <ImageView android:layout_width="72dp" android:layout_height="96dp"
+                        android:layout_marginStart="12dp" android:background="@drawable/dashboard_wallpaper_background"
+                        android:clipToOutline="true" android:importantForAccessibility="no"
+                        android:scaleType="centerCrop" android:src="@drawable/wallpaper_violet_transit" />
+                </LinearLayout>
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_dashboard_preview" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:layout_marginTop="14dp"
+                    android:minHeight="48dp" android:text="@string/dashboard_preview" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+        <TextView style="@style/Widget.GolGol.SectionHeading" android:text="@string/dashboard_customize"  />
+        <com.google.android.material.card.MaterialCardView style="@style/Widget.GolGol.SettingsCard" >
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical">
+                <LinearLayout android:id="@+id/card_permanent_sphere" style="@style/Widget.GolGol.DashboardRow"
+                    android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
+                    <ImageView style="@style/Widget.GolGol.DashboardIcon" android:src="@drawable/ic_permanent_sphere" />
+                    <LinearLayout style="@style/Widget.GolGol.DashboardRowText">
+                        <TextView style="@style/Widget.GolGol.DashboardLabel" android:text="@string/dashboard_wallpaper"  />
+                        <TextView style="@style/Widget.GolGol.DashboardSummary" android:text="@string/dashboard_wallpaper_summary" />
+                    </LinearLayout>
+                    <ImageView style="@style/Widget.GolGol.DashboardChevron" />
+                </LinearLayout>
+                <com.google.android.material.divider.MaterialDivider
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="16dp" />
+                <LinearLayout android:id="@+id/card_widget_sphere" style="@style/Widget.GolGol.DashboardRow"
+                    android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
+                    <ImageView style="@style/Widget.GolGol.DashboardIcon" android:src="@drawable/ic_widget_sphere" />
+                    <LinearLayout style="@style/Widget.GolGol.DashboardRowText">
+                        <TextView style="@style/Widget.GolGol.DashboardLabel" android:text="@string/dashboard_widgets"  />
+                        <TextView style="@style/Widget.GolGol.DashboardSummary" android:text="@string/dashboard_widgets_summary" />
+                    </LinearLayout>
+                    <ImageView style="@style/Widget.GolGol.DashboardChevron" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+        <TextView style="@style/Widget.GolGol.SectionHeading" android:text="@string/dashboard_preferences"  />
+        <com.google.android.material.card.MaterialCardView style="@style/Widget.GolGol.SettingsCard" >
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical">
+                <LinearLayout android:id="@+id/btn_icon_pack" style="@style/Widget.GolGol.DashboardRow"
+                    android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
+                    <ImageView style="@style/Widget.GolGol.DashboardIcon" android:src="@drawable/ic_dashboard_icons" />
+                    <LinearLayout style="@style/Widget.GolGol.DashboardRowText">
+                        <TextView style="@style/Widget.GolGol.DashboardLabel" android:text="@string/dashboard_icon_pack"  />
+                        <TextView style="@style/Widget.GolGol.DashboardSummary" android:id="@+id/tv_icon_pack_status" />
+                    </LinearLayout>
+                    <ImageView style="@style/Widget.GolGol.DashboardChevron" />
+                </LinearLayout>
+                <com.google.android.material.divider.MaterialDivider
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="16dp" />
+                <LinearLayout android:id="@+id/btn_fps" style="@style/Widget.GolGol.DashboardRow"
+                    android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
+                    <ImageView style="@style/Widget.GolGol.DashboardIcon" android:src="@drawable/ic_dashboard_speed" />
+                    <LinearLayout style="@style/Widget.GolGol.DashboardRowText">
+                        <TextView style="@style/Widget.GolGol.DashboardLabel" android:text="@string/dashboard_frame_rate"  />
+                        <TextView style="@style/Widget.GolGol.DashboardSummary" android:id="@+id/tv_fps_value" />
+                    </LinearLayout>
+                    <ImageView style="@style/Widget.GolGol.DashboardChevron" />
+                </LinearLayout>
+                <com.google.android.material.divider.MaterialDivider
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="16dp" />
+                <LinearLayout style="@style/Widget.GolGol.DashboardRow">
+                    <LinearLayout style="@style/Widget.GolGol.DashboardRowText" android:layout_marginStart="0dp">
+                        <TextView style="@style/Widget.GolGol.DashboardLabel" android:text="@string/dashboard_haptics"  />
+                        <TextView style="@style/Widget.GolGol.DashboardSummary" android:text="@string/dashboard_haptics_summary"  />
+                    </LinearLayout>
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/switch_haptic_feedback" android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" android:layout_marginStart="12dp"
+                        android:minHeight="48dp" android:contentDescription="@string/dashboard_haptics" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+        <TextView android:id="@+id/tv_app_version" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="18dp" android:gravity="center"
+            android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

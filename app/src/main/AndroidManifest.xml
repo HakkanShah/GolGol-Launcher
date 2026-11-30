@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     AndroidManifest.xml — GolGol Launcher Live Wallpaper
+
+     Declares:
+       1. GolGolWallpaperService    — The live wallpaper service that hosts libGDX.
+       2. LiveWallpaperSettings — Preference Activity for app selection & grouping.
+
+     Package visibility:
+       - Uses a <queries> intent filter (MAIN + LAUNCHER) to enumerate installed
+         apps with launcher icons. No QUERY_ALL_PACKAGES permission is needed
+         (and it is Play-policy restricted anyway).
+
+     Storage:
+       - No READ_EXTERNAL_STORAGE permission. Custom backgrounds are selected via
+         the Android Photo Picker (ACTION_PICK_IMAGES), which grants one-time URI
+         access without needing broad storage permissions.
+     ═══════════════════════════════════════════════════════════════════════════ -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- ─── Feature Declarations ─────────────────────────────────────────── -->
+    <!--
+         Declare OpenGL ES 2.0 as required. libGDX requires at minimum GL ES 2.0,
+         and we use it for all 3D rendering (DecalBatch, MeshBuilder, etc.).
+    -->
+    <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+
+    
+
+    <!-- Package-visibility: we only need apps with a launcher activity.
+         This replaces QUERY_ALL_PACKAGES (Play-policy restricted). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.GolGolLauncher">
+
+        <!-- ═══════════════════════════════════════════════════════════════
+             1. LIVE WALLPAPER SERVICE
+             ═══════════════════════════════════════════════════════════════ -->
+        <service
+            android:name=".GolGolWallpaperService"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_WALLPAPER"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/wallpaper" />
+        </service>
+
+        <!-- Launcher State Accessibility Service -->
+        <service
+            android:name=".LauncherStateService"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <!-- ═══════════════════════════════════════════════════════════════
+             2. SPHERE MODE ACTIVITY (launcher entry point)
+
+             The app icon opens this fullscreen sphere activity. The sphere
+             renders with the same SphereEngine as the wallpaper, but the
+             activity owns ALL input — no launcher gesture conflict.
+
+             Opens from a sphere widget or from the settings dashboard.
+             ═══════════════════════════════════════════════════════════════ -->
+        <activity
+            android:name=".SphereModeActivity"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.GolGolLauncher.SphereMode"
+            android:exported="true"
+            android:screenOrientation="portrait"
+            android:taskAffinity=".SphereTask"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+        </activity>
+
+        <!-- ═══════════════════════════════════════════════════════════════
+             3. SETTINGS ACTIVITY
+
+             Launched from:
+               - The app icon in the Android launcher.
+               - The gear button inside SphereModeActivity.
+               - The wallpaper picker and widget configuration.
+             ═══════════════════════════════════════════════════════════════ -->
+        <activity
+            android:name=".LiveWallpaperSettings"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.GolGolLauncher.Settings"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".SpherePositionEditorActivity"
+            android:exported="false"
+            android:theme="@style/Theme.GolGolLauncher.TransparentFullscreen" />
+
+        <!-- ═══════════════════════════════════════════════════════════════
+             4. WIDGET PROVIDER (Transparent Popup Architecture)
+             ═══════════════════════════════════════════════════════════════ -->
+        <receiver
+            android:name=".SphereWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/sphere_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".WidgetPinnedReceiver"
+            android:exported="false" />
+
+
+        <activity
+            android:name=".SphereBlurEditorActivity"
+            android:theme="@style/Theme.GolGolLauncher.TransparentFullscreen"
+            android:screenOrientation="portrait"
+            android:exported="false" />
+
+        <activity
+            android:name=".DeletedWidgetActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:exported="false" />
+
+        <activity
+            android:name=".GestureRadiusEditorActivity"
+            android:theme="@style/Theme.GolGolLauncher.TransparentFullscreen"
+            android:screenOrientation="portrait"
+            android:exported="false" />
+
+    </application>
+
+</manifest>
