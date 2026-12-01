@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="launch_splash_background">#000A20</color>
+    <style name="Theme.GolGolLauncher.Starting" parent="Theme.GolGolLauncher.Settings">
+        <item name="android:windowBackground">@drawable/splash_starting_window</item>
+    </style>
+</resources>

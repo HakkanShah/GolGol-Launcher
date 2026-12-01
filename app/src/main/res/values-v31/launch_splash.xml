@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.GolGolLauncher.Starting" parent="Theme.GolGolLauncher.Settings">
+        <item name="android:windowSplashScreenBackground">@color/launch_splash_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_globe_icon</item>
+    </style>
+</resources>

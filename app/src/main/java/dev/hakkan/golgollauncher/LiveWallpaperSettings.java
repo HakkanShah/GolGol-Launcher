@@ -90,9 +90,26 @@ public class LiveWallpaperSettings extends AppCompatActivity {
     //  Activity lifecycle
     // ─────────────────────────────────────────────────────────────────────────
 
+    @androidx.annotation.RequiresApi(31)
+    private void animateLaunchSplash() {
+        getSplashScreen().setOnExitAnimationListener(splash -> {
+            View globe = splash.getIconView();
+            if (globe != null) {
+                globe.animate().rotation(9f).scaleX(1.10f).scaleY(1.10f).setDuration(160).start();
+            }
+            splash.animate().alpha(0f).setDuration(160).withEndAction(splash::remove).start();
+        });
+    }
+
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
+        setTheme(R.style.Theme_GolGolLauncher_Settings);
         super.onCreate(savedInstanceState);
+        if (savedInstanceState == null && android.os.Build.VERSION.SDK_INT >= 31
+                && Intent.ACTION_MAIN.equals(getIntent().getAction())
+                && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            animateLaunchSplash();
+        }
 
         // Handle widget configuration intent
         Intent intent = getIntent();
