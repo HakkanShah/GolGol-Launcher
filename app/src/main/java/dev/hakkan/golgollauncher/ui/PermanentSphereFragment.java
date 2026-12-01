@@ -6,6 +6,11 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -13,6 +18,8 @@ import android.os.Looper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -28,7 +35,10 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.slider.Slider;
+import com.google.android.material.tabs.TabLayout;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -36,6 +46,8 @@ import java.util.concurrent.Executors;
 
 import dev.hakkan.golgollauncher.BackgroundStore;
 import dev.hakkan.golgollauncher.GolGolWallpaperService;
+import dev.hakkan.golgollauncher.PopUpSphereWidget;
+import dev.hakkan.golgollauncher.WidgetPinnedReceiver;
 import dev.hakkan.golgollauncher.R;
 import dev.hakkan.golgollauncher.SpherePositionEditorActivity;
 import dev.hakkan.golgollauncher.GestureRadiusEditorActivity;
@@ -53,6 +65,7 @@ public class PermanentSphereFragment extends Fragment {
     private TextView tvAppsCount;
     private TextView tvGestureRadiusValue;
     private boolean advancedExpanded;
+    private int studioTab;
 
     private ActivityResultLauncher<PickVisualMediaRequest> pickMedia;
 
@@ -61,6 +74,8 @@ public class PermanentSphereFragment extends Fragment {
         super.onCreate(savedInstanceState);
         executor = Executors.newSingleThreadExecutor();
         advancedExpanded = savedInstanceState != null && savedInstanceState.getBoolean("advanced_expanded");
+
+        studioTab = savedInstanceState == null ? 0 : savedInstanceState.getInt("studio_tab");
 
         pickMedia = registerForActivityResult(
                 new ActivityResultContracts.PickVisualMedia(),
@@ -79,10 +94,40 @@ public class PermanentSphereFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         prefs = PreferenceManager.getDefaultSharedPreferences(requireContext());
 
+        TabLayout tabs = view.findViewById(R.id.studio_tabs);
+        View[] panels = { view.findViewById(R.id.studio_apps),
+                view.findViewById(R.id.studio_look), view.findViewById(R.id.studio_motion) };
+        int[] labels = {R.string.collection_apps, R.string.studio_look, R.string.studio_motion};
+        for (int i = 0; i < labels.length; i++) {
+            tabs.addTab(tabs.newTab().setText(labels[i]), i == studioTab);
+            panels[i].setVisibility(i == studioTab ? View.VISIBLE : View.GONE);
+        }
+        tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+            @Override public void onTabSelected(TabLayout.Tab tab) {
+                studioTab = tab.getPosition();
+                panels[studioTab].setVisibility(View.VISIBLE);
+            }
+
+            @Override public void onTabUnselected(TabLayout.Tab tab) {
+                panels[tab.getPosition()].setVisibility(View.GONE);
+            }
+
+            @Override public void onTabReselected(TabLayout.Tab tab) {}
+        });
+        updatePreviewMotion();
+
         MaterialSwitch visibility = view.findViewById(R.id.switch_permanent_sphere);
-        visibility.setChecked(prefs.getBoolean(PREF_PERMANENT_SPHERE_ENABLED, false));
-        visibility.setOnCheckedChangeListener((button, checked) ->
-                prefs.edit().putBoolean(PREF_PERMANENT_SPHERE_ENABLED, checked).apply());
+        visibility.setChecked(isLiveSphereShownOnHome());
+        visibility.setOnCheckedChangeListener((button, checked) -> {
+            // While the popup mode is active, reflecting the hidden home sphere
+            // in the switch must preserve the underlying lock-screen setting.
+            if (!checked && prefs.getBoolean(PopUpSphereWidget.PREF_POPUP_ONLY, false)) return;
+            prefs.edit().putBoolean(PREF_PERMANENT_SPHERE_ENABLED, checked)
+                    .putBoolean(PopUpSphereWidget.PREF_POPUP_ONLY, false).apply();
+        });
+        view.findViewById(R.id.btn_studio_preview).setOnClickListener(v ->
+                startActivity(new Intent(requireContext(), dev.hakkan.golgollauncher.SphereModeActivity.class)));
+        view.findViewById(R.id.btn_pin_sphere_shortcut).setOnClickListener(v -> pinSphereShortcut());
         view.findViewById(R.id.btn_preview_apply).setOnClickListener(v -> {
             boolean wasVisible = visibility.isChecked();
             visibility.setChecked(true);
@@ -118,6 +163,11 @@ public class PermanentSphereFragment extends Fragment {
         updateBackgroundStatus();
         view.findViewById(R.id.btn_set_device_wallpaper).setOnClickListener(v -> showBackgroundOptions());
 
+        MaterialSwitch lockMotion = view.findViewById(R.id.switch_lock_screen_motion);
+        lockMotion.setChecked(prefs.getBoolean(GolGolWallpaperService.PREF_LOCK_SCREEN_MOTION, false));
+        lockMotion.setOnCheckedChangeListener((button, enabled) ->
+                prefs.edit().putBoolean(GolGolWallpaperService.PREF_LOCK_SCREEN_MOTION, enabled).apply());
+
         bindSlider(view, R.id.slider_icon_size, R.id.slider_icon_size_label,
                 R.string.sphere_icon_size, "pref_icon_size", 50);
         bindSlider(view, R.id.slider_speed, R.id.slider_speed_label,
@@ -149,6 +199,7 @@ public class PermanentSphereFragment extends Fragment {
     public void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putBoolean("advanced_expanded", advancedExpanded);
+        outState.putInt("studio_tab", studioTab);
     }
 
     private void updateAdvancedSection(View advanced, MaterialButton button) {
@@ -166,7 +217,10 @@ public class PermanentSphereFragment extends Fragment {
         label.setText(getString(R.string.sphere_slider_value, getString(titleId), value));
         slider.addOnChangeListener((control, current, fromUser) -> {
             label.setText(getString(R.string.sphere_slider_value, getString(titleId), (int) current));
-            if (fromUser) prefs.edit().putInt(preference, (int) current).apply();
+            if (fromUser) {
+                prefs.edit().putInt(preference, (int) current).apply();
+                updatePreviewMotion();
+            }
         });
     }
 
@@ -194,10 +248,18 @@ public class PermanentSphereFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
-        requireActivity().setTitle(R.string.dashboard_wallpaper);
+        PopUpSphereWidget.refresh(requireContext());
+        MaterialSwitch visibility = requireView().findViewById(R.id.switch_permanent_sphere);
+        visibility.setChecked(isLiveSphereShownOnHome());
+        TextView dragStatus = requireView().findViewById(R.id.lock_screen_drag_status);
+        int lastDrag = prefs.getInt(GolGolWallpaperService.PREF_LOCK_SCREEN_DRAG_STATUS, -1);
+        dragStatus.setVisibility(lastDrag < 0 ? View.GONE : View.VISIBLE);
+        dragStatus.setText(lastDrag == 1 ? R.string.lock_drag_received : R.string.lock_drag_not_received);
+        requireActivity().setTitle(R.string.studio_title);
         updateBackgroundStatus();
         updateSpherePositionStatus();
-        updateAppsCount();
+        updateAppPreview();
+        updatePreviewMotion();
 
 
 
@@ -223,6 +285,19 @@ public class PermanentSphereFragment extends Fragment {
         if (tvBackgroundStatus != null) {
             tvBackgroundStatus.setText(BackgroundStore.exists(requireContext())
                     ? R.string.wallpaper_custom_set : R.string.wallpaper_live_default);
+            View owner = getView();
+            Context context = requireContext().getApplicationContext();
+            executor.execute(() -> {
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inSampleSize = 2;
+                Bitmap image = BitmapFactory.decodeFile(BackgroundStore.file(context).getPath(), options);
+                new Handler(Looper.getMainLooper()).post(() -> {
+                    if (owner == null || owner != getView()) return;
+                    ImageView backdrop = owner.findViewById(R.id.studio_backdrop);
+                    if (image != null) backdrop.setImageBitmap(image);
+                    else backdrop.setImageResource(R.drawable.wallpaper_violet_transit);
+                });
+            });
         }
     }
 
@@ -238,15 +313,70 @@ public class PermanentSphereFragment extends Fragment {
 
 
 
-    private void updateAppsCount() {
-        if (tvAppsCount == null) return;
-        Set<String> apps = prefs.getStringSet("selected_app_packages", null);
-        if (apps == null || apps.isEmpty()) {
-            List<android.content.pm.ResolveInfo> launchable = AppFetcher.getAllLaunchableApps(requireContext());
-            tvAppsCount.setText(launchable.size() + " apps selected (default)");
-        } else {
-            tvAppsCount.setText(apps.size() + " apps selected");
+    private void updateAppPreview() {
+        View owner = requireView();
+        Context context = requireContext().getApplicationContext();
+        Set<String> configured = new HashSet<>(
+                prefs.getStringSet("selected_app_packages", java.util.Collections.emptySet()));
+        executor.execute(() -> {
+            List<ResolveInfo> apps = AppFetcher.getAllLaunchableApps(context);
+            PackageManager manager = context.getPackageManager();
+            List<Drawable> icons = new ArrayList<>();
+            List<Drawable> stripIcons = new ArrayList<>();
+            for (ResolveInfo app : apps) {
+                if (!configured.isEmpty() && !configured.contains(app.activityInfo.packageName)) continue;
+                Drawable icon = app.loadIcon(manager).mutate();
+                icons.add(icon);
+                if (stripIcons.size() < 5) stripIcons.add(app.loadIcon(manager).mutate());
+                if (icons.size() == 28) break;
+            }
+            new Handler(Looper.getMainLooper()).post(() -> {
+                if (owner != getView()) return;
+                int count = configured.isEmpty() ? apps.size() : configured.size();
+                tvAppsCount.setText(getResources().getQuantityString(R.plurals.studio_app_count, count, count));
+                SphereStudioPreview preview = owner.findViewById(R.id.studio_globe);
+                preview.setIcons(icons);
+                LinearLayout strip = owner.findViewById(R.id.studio_app_strip);
+                strip.removeAllViews();
+                float density = getResources().getDisplayMetrics().density;
+                int size = Math.round(36 * density);
+                for (Drawable icon : stripIcons) {
+                    ImageView view = new ImageView(context);
+                    view.setImageDrawable(icon);
+                    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(size, size);
+                    params.setMarginEnd(Math.round(8 * density));
+                    strip.addView(view, params);
+                }
+            });
+        });
+    }
+
+    private void updatePreviewMotion() {
+        SphereStudioPreview preview = requireView().findViewById(R.id.studio_globe);
+        preview.setIconSize(prefs.getInt("pref_icon_size", 50));
+        preview.setSpinSpeed(prefs.getInt("pref_rotation_speed", 100));
+    }
+
+    private boolean isLiveSphereShownOnHome() {
+        return prefs.getBoolean(PREF_PERMANENT_SPHERE_ENABLED, false)
+                && !prefs.getBoolean(PopUpSphereWidget.PREF_POPUP_ONLY, false);
+    }
+
+    private void pinSphereShortcut() {
+        Context context = requireContext();
+        android.appwidget.AppWidgetManager widgets = android.appwidget.AppWidgetManager.getInstance(context);
+        if (widgets.isRequestPinAppWidgetSupported()) {
+            Intent pinned = new Intent(context, WidgetPinnedReceiver.class).setAction(PopUpSphereWidget.ACTION_PINNED);
+            android.app.PendingIntent confirmation = android.app.PendingIntent.getBroadcast(
+                    context, 0, pinned, android.app.PendingIntent.FLAG_IMMUTABLE);
+            ComponentName component = new ComponentName(context, PopUpSphereWidget.class);
+            if (widgets.requestPinAppWidget(component, null, confirmation)) return;
         }
+        new MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.popup_widget_name)
+                .setMessage(R.string.sphere_shortcut_unsupported)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
     }
 
     private void launchPicker() {

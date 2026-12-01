@@ -1,6 +1,5 @@
 package dev.hakkan.golgollauncher.ui;
 
-import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.content.pm.PackageManager;
@@ -19,7 +18,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 
 import dev.hakkan.golgollauncher.AppFetcher;
-import dev.hakkan.golgollauncher.SphereModeActivity;
 import dev.hakkan.golgollauncher.HapticHelper;
 import dev.hakkan.golgollauncher.SphereWidgetProvider;
 import dev.hakkan.golgollauncher.R;
@@ -58,6 +56,9 @@ public class DashboardFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         prefs = PreferenceManager.getDefaultSharedPreferences(requireContext());
 
+        view.findViewById(R.id.btn_app_updates).setOnClickListener(v ->
+                ((dev.hakkan.golgollauncher.LiveWallpaperSettings) requireActivity()).checkForAppUpdates());
+
         // App Version
         TextView tvAppVersion = view.findViewById(R.id.tv_app_version);
         if (tvAppVersion != null) {
@@ -69,13 +70,6 @@ public class DashboardFragment extends Fragment {
                 tvAppVersion.setText(R.string.fork_credit);
             }
         }
-
-        view.findViewById(R.id.btn_dashboard_preview).setOnClickListener(v ->
-                startActivity(new Intent(requireContext(), SphereModeActivity.class)));
-        view.findViewById(R.id.card_permanent_sphere).setOnClickListener(v ->
-                navigateTo(new PermanentSphereFragment()));
-        view.findViewById(R.id.card_widget_sphere).setOnClickListener(v ->
-                navigateTo(new WidgetListFragment()));
 
         // Icon Pack
         iconPackManager = dev.hakkan.golgollauncher.IconPackManager.getInstance(requireContext());
@@ -125,15 +119,7 @@ public class DashboardFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
-        requireActivity().setTitle(R.string.app_name);
-    }
-
-    private void navigateTo(@NonNull Fragment fragment) {
-        getParentFragmentManager()
-                .beginTransaction()
-                .replace(R.id.settings_container, fragment)
-                .addToBackStack(null)
-                .commit();
+        requireActivity().setTitle(R.string.nav_settings);
     }
 
     private void showIconPackSelector() {

@@ -32,6 +32,7 @@ import androidx.preference.PreferenceFragmentCompat;
 import androidx.preference.PreferenceManager;
 
 import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.util.HashSet;
@@ -40,6 +41,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import dev.hakkan.golgollauncher.ui.AppPickerFragment;
+import dev.hakkan.golgollauncher.ui.DashboardFragment;
+import dev.hakkan.golgollauncher.ui.PermanentSphereFragment;
 import dev.hakkan.golgollauncher.ui.WidgetListFragment;
 
 /**
@@ -60,6 +63,24 @@ import dev.hakkan.golgollauncher.ui.WidgetListFragment;
  * points the wallpaper picker's Settings button directly at this component.
  */
 public class LiveWallpaperSettings extends AppCompatActivity {
+    private AppUpdates appUpdates;
+
+    @Override
+    protected void onPostResume() {
+        super.onPostResume();
+        if (appUpdates != null) appUpdates.onResume();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (appUpdates != null) appUpdates.close();
+        super.onDestroy();
+    }
+
+    public void checkForAppUpdates() {
+        if (appUpdates != null) appUpdates.check(true);
+    }
+
 
     // ─────────────────────────────────────────────────────────────────────────
     //  Activity fields
@@ -78,6 +99,8 @@ public class LiveWallpaperSettings extends AppCompatActivity {
         int appWidgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
         android.util.Log.d("GolGolLauncher", "CONFIGURE check. action=" + intent.getAction() + " appWidgetId=" + appWidgetId);
 
+        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) appUpdates = new AppUpdates(this);
+
         if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
             // Set default result to CANCELED so if the user backs out, the launcher removes the unconfigured widget host
             Intent cancelResult = new Intent();
@@ -92,11 +115,38 @@ public class LiveWallpaperSettings extends AppCompatActivity {
         MaterialToolbar toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
 
+        BottomNavigationView navigation = findViewById(R.id.primary_navigation);
+        boolean isWidgetPlacement = appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID;
+        int selectedTab = savedInstanceState == null ? R.id.nav_sphere
+                : savedInstanceState.getInt("primary_tab", R.id.nav_sphere);
+        navigation.setSelectedItemId(selectedTab);
+        navigation.setOnItemSelectedListener(item -> {
+            if (getSupportFragmentManager().isStateSaved()) return false;
+            getSupportFragmentManager().beginTransaction()
+                    .setReorderingAllowed(true)
+                    .replace(R.id.settings_container, primaryScreen(item.getItemId()))
+                    .commit();
+            return true;
+        });
+        navigation.setOnItemReselectedListener(item -> {});
+
+        int navigationHeight = getResources().getDimensionPixelSize(R.dimen.golgol_navigation_height);
+        ViewCompat.setOnApplyWindowInsetsListener(navigation, (bar, insets) -> {
+            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            int height = navigationHeight + systemBars.bottom;
+            if (bar.getLayoutParams().height != height) {
+                bar.getLayoutParams().height = height;
+                bar.requestLayout();
+            }
+            bar.setPadding(systemBars.left, 0, systemBars.right, systemBars.bottom);
+            return insets;
+        });
+
         // Apply bottom window inset to the container
         View container = findViewById(R.id.settings_container);
         ViewCompat.setOnApplyWindowInsetsListener(container, (v, insets) -> {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            v.setPadding(0, 0, 0, bars.bottom);
+            v.setPadding(0, 0, 0, navigation.getVisibility() == View.VISIBLE ? 0 : bars.bottom);
             return insets;
         });
 
@@ -130,7 +180,7 @@ public class LiveWallpaperSettings extends AppCompatActivity {
             } else {
                 getSupportFragmentManager()
                         .beginTransaction()
-                        .replace(R.id.settings_container, new dev.hakkan.golgollauncher.ui.DashboardFragment())
+                        .replace(R.id.settings_container, primaryScreen(selectedTab))
                         .commit();
 
                 if ("apps".equals(getIntent().getStringExtra("open_fragment"))) {
@@ -151,17 +201,31 @@ public class LiveWallpaperSettings extends AppCompatActivity {
             }
         }
 
-        // Show or hide the action-bar up arrow — AND the Apply button —
-        // whenever the back stack changes. The arrow is shown as soon as any
-        // fragment is added to the back stack (i.e., once the user navigates
-        // away from MainSettingsFragment). The Apply button is hidden on child
-        // screens so it doesn't crowd toolbar menus in pickers/widgets.
-        getSupportFragmentManager().addOnBackStackChangedListener(() -> {
-            boolean canGoBack = getSupportFragmentManager().getBackStackEntryCount() > 0;
-            if (getSupportActionBar() != null) {
-                getSupportActionBar().setDisplayHomeAsUpEnabled(canGoBack);
-            }
-        });
+        getSupportFragmentManager().addOnBackStackChangedListener(() ->
+                updateNavigation(navigation, container, isWidgetPlacement));
+        updateNavigation(navigation, container, isWidgetPlacement);
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        BottomNavigationView navigation = findViewById(R.id.primary_navigation);
+        outState.putInt("primary_tab", navigation.getSelectedItemId());
+        super.onSaveInstanceState(outState);
+    }
+
+    private androidx.fragment.app.Fragment primaryScreen(int tab) {
+        if (tab == R.id.nav_sphere) return new PermanentSphereFragment();
+        if (tab == R.id.nav_settings) return new DashboardFragment();
+        return WidgetListFragment.newInstance();
+    }
+
+    private void updateNavigation(BottomNavigationView navigation, View container, boolean placement) {
+        boolean canGoBack = getSupportFragmentManager().getBackStackEntryCount() > 0;
+        navigation.setVisibility(placement || canGoBack ? View.GONE : View.VISIBLE);
+        ViewCompat.requestApplyInsets(container);
+        if (getSupportActionBar() != null) {
+            getSupportActionBar().setDisplayHomeAsUpEnabled(canGoBack || placement);
+        }
     }
 
     /**

@@ -14,6 +14,16 @@
         <item name="colorTertiaryContainer">@color/golgol_tertiary_container</item>
         <item name="colorOnTertiaryContainer">@color/golgol_on_tertiary_container</item>
         <item name="colorSurface">@color/golgol_surface</item>
+        <item name="colorSurfaceContainerLowest">@color/golgol_surface_container_lowest</item>
+        <item name="colorSurfaceContainerLow">@color/golgol_surface_container_low</item>
+        <item name="colorSurfaceContainer">@color/golgol_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/golgol_surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/golgol_surface_container_highest</item>
+        <item name="colorSurfaceDim">@color/golgol_surface_dim</item>
+        <item name="colorSurfaceBright">@color/golgol_surface_bright</item>
+        <item name="colorSurfaceInverse">@color/golgol_surface_inverse</item>
+        <item name="colorOnSurfaceInverse">@color/golgol_on_surface_inverse</item>
+        <item name="colorPrimaryInverse">@color/golgol_primary_inverse</item>
         <item name="colorSurfaceVariant">@color/golgol_surface_variant</item>
         <item name="colorOnSurface">@color/golgol_on_surface</item>
         <item name="colorOnSurfaceVariant">@color/golgol_on_surface_variant</item>
@@ -28,6 +38,10 @@
          proper edge-to-edge inset handling on Android 15+. The MaterialToolbar
          is declared in activity_settings.xml and registered via setSupportActionBar. -->
     <style name="Theme.GolGolLauncher.Settings" parent="Theme.GolGolLauncher">
+        <item name="android:statusBarColor">@color/golgol_background</item>
+        <item name="android:navigationBarColor">@color/golgol_surface</item>
+        <item name="android:windowLightStatusBar">@bool/studio_light_system_icons_background</item>
+        <item name="android:windowLightNavigationBar">@bool/studio_light_system_icons_background</item>
         <item name="preferenceTheme">@style/PreferenceThemeOverlay</item>
     </style>
 

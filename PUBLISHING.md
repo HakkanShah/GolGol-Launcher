@@ -4,6 +4,13 @@ Run GitHub release commands from a checkout whose origin remote points to your G
 
 ---
 
+## GitHub download and in-app updates
+
+- Increase `versionCode` for each APK and publish a stable release with the tag `v<versionName>`, such as `v3.5.0`. Mark it as the latest release.
+- Upload the APK as `GolGol-Launcher.apk` to keep the Pages download link stable. The updater verifies the GitHub asset digest, package ID, version code, and signing certificate before opening Android’s installer.
+- Use the same signing key as the APK your users installed. The GitHub v3.0.4 and v3.5.0 APKs use the same Android debug certificate. A build with a different certificate cannot update those installations in place.
+- GitHub Pages serves the `/docs` folder on `main`.
+
 ## Overview
 
 F-Droid works like this:

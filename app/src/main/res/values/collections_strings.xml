@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_sphere">Sphere</string>
+    <string name="nav_collections">Collections</string>
+    <string name="nav_settings">Settings</string>
+    <string name="collections_title">Collections</string>
+    <string name="collections_summary">App groups for your home screen</string>
+    <string name="collections_empty_title">Make your first collection</string>
+    <string name="collections_empty_summary">Group apps you use together and pin them to your home screen.</string>
+    <string name="collection_new">New</string>
+    <string name="collection_name">Collection name</string>
+    <string name="collection_pin">Pin saved collection</string>
+    <string name="collection_save">Save collection</string>
+    <string name="collection_edit">Edit collection</string>
+    <string name="collection_create">New collection</string>
+    <string name="collection_choose">Choose a collection</string>
+    <string name="collection_actions">Collection actions</string>
+    <string name="collection_apps">Apps</string>
+    <string name="collection_badge">Badge</string>
+    <string name="collection_motion">Sphere</string>
+    <string name="studio_title">Sphere Studio</string>
+    <string name="studio_try">Open interactive preview</string>
+    <string name="collection_place">Place on home screen</string>
+    <string name="studio_drag">Drag to rotate</string>
+    <string name="studio_look">Look</string>
+    <string name="studio_motion">Motion</string>
+    <plurals name="studio_app_count">
+        <item quantity="one">%d app on your sphere</item>
+        <item quantity="other">%d apps on your sphere</item>
+    </plurals>
+    <dimen name="golgol_navigation_height">56dp</dimen>
+    <style name="TextAppearance.GolGol.ScreenTitle" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:textFontWeight">650</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+    <style name="TextAppearance.GolGol.NavLabel" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:textSize">11sp</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+</resources>

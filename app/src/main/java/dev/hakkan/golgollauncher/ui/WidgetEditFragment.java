@@ -253,7 +253,7 @@ public class WidgetEditFragment extends Fragment {
         TextInputEditText nameInput    = root.findViewById(R.id.widget_name_input);
         LinearLayout      colorRow    = root.findViewById(R.id.color_row);
         MaterialButton    btnPinWidget= root.findViewById(R.id.btn_pin_widget);
-        View btnInfoPinWidget = root.findViewById(R.id.btn_info_pin_widget);
+
 
         memberAdapter = new MemberAdapter();
         tvSelectedAppsCount = root.findViewById(R.id.tv_selected_apps_count);
@@ -336,6 +336,24 @@ public class WidgetEditFragment extends Fragment {
             customFps = prefs.getString("pref_target_fps", "120");
         }
         
+        if (savedInstanceState != null && savedInstanceState.containsKey("draft_apps")) {
+            workingMembers.clear();
+            ArrayList<String> restored = savedInstanceState.getStringArrayList("draft_apps");
+            if (restored != null) workingMembers.addAll(restored);
+            selectedColor = savedInstanceState.getString("draft_color", selectedColor);
+            isHideLogo = savedInstanceState.getBoolean("draft_hide_badge");
+            isHideText = savedInstanceState.getBoolean("draft_hide_name");
+            isTransparent = savedInstanceState.getBoolean("draft_transparent");
+            isUseThemeColor = savedInstanceState.getBoolean("draft_device_color");
+            customIconSize = savedInstanceState.getInt("draft_icon_size", customIconSize);
+            customSpeed = savedInstanceState.getInt("draft_spin", customSpeed);
+            customFps = savedInstanceState.getString("draft_fps", customFps);
+            pendingLogoUri = savedInstanceState.getParcelable("draft_logo");
+            pendingLogoClear = savedInstanceState.getBoolean("draft_clear_logo");
+            pendingBackgroundUri = savedInstanceState.getParcelable("draft_background");
+            pendingBackgroundClear = savedInstanceState.getBoolean("draft_clear_background");
+        }
+
         com.google.android.material.slider.Slider sliderIconSize = root.findViewById(R.id.slider_icon_size);
         sliderIconSize.setValue(customIconSize);
         sliderIconSize.addOnChangeListener((slider, value, fromUser) -> {
@@ -438,10 +456,6 @@ public class WidgetEditFragment extends Fragment {
         AppWidgetManager appWidgetManager = AppWidgetManager.getInstance(requireContext());
         if (targetAppWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID && originalWidgetName != null) {
             btnPinWidget.setVisibility(View.VISIBLE);
-            if (btnInfoPinWidget != null) {
-                btnInfoPinWidget.setVisibility(View.VISIBLE);
-                btnInfoPinWidget.setOnClickListener(v -> showInfoDialog("Add to Home Screen", "Adds a shortcut to this widget directly on your home screen for quick access."));
-            }
             btnPinWidget.setOnClickListener(v -> {
                 if (appWidgetManager.isRequestPinAppWidgetSupported()) {
                     int[] appWidgetIds = appWidgetManager.getAppWidgetIds(new ComponentName(requireContext(), SphereWidgetProvider.class));
@@ -469,41 +483,44 @@ public class WidgetEditFragment extends Fragment {
             });
         } else {
             btnPinWidget.setVisibility(View.GONE);
-            if (btnInfoPinWidget != null) {
-                btnInfoPinWidget.setVisibility(View.GONE);
-            }
+
         }
 
-        // ─── Bottom Bar Buttons (Save / Delete) ───────────────────────────
-        MaterialButton btnSaveNewGroup = root.findViewById(R.id.btn_save_new_widget);
-        MaterialButton btnDelete = root.findViewById(R.id.btn_delete);
-        
-        if (targetAppWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            if (btnSaveNewGroup != null) {
-                btnSaveNewGroup.setVisibility(View.VISIBLE);
-                btnSaveNewGroup.setText("Apply to Home Screen");
-                btnSaveNewGroup.setOnClickListener(v -> saveData());
+        MaterialButton save = root.findViewById(R.id.btn_save_new_widget);
+        MaterialButton delete = root.findViewById(R.id.btn_delete);
+        boolean placement = targetAppWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID;
+        save.setVisibility(View.VISIBLE);
+        save.setText(placement ? R.string.collection_place : R.string.collection_save);
+        save.setOnClickListener(v -> {
+            if (saveData() && !placement) getParentFragmentManager().popBackStack();
+        });
+        delete.setVisibility(!placement && originalWidgetName != null ? View.VISIBLE : View.GONE);
+        delete.setOnClickListener(v -> confirmDeleteWidget());
+
+        com.google.android.material.tabs.TabLayout tabs = root.findViewById(R.id.collection_editor_tabs);
+        View[] panels = {root.findViewById(R.id.collection_apps_panel),
+                root.findViewById(R.id.collection_badge_panel),
+                root.findViewById(R.id.collection_motion_panel)};
+        int[] labels = {R.string.collection_apps, R.string.collection_badge, R.string.collection_motion};
+        for (int label : labels) tabs.addTab(tabs.newTab().setText(label));
+        for (int i = 1; i < panels.length; i++) panels[i].setVisibility(View.GONE);
+        tabs.addOnTabSelectedListener(new com.google.android.material.tabs.TabLayout.OnTabSelectedListener() {
+            @Override
+            public void onTabSelected(com.google.android.material.tabs.TabLayout.Tab tab) {
+                panels[tab.getPosition()].setVisibility(View.VISIBLE);
             }
-            if (btnDelete != null) {
-                btnDelete.setVisibility(View.GONE);
+
+            @Override
+            public void onTabUnselected(com.google.android.material.tabs.TabLayout.Tab tab) {
+                panels[tab.getPosition()].setVisibility(View.GONE);
             }
-        } else if (originalWidgetName == null) {
-            if (btnSaveNewGroup != null) {
-                btnSaveNewGroup.setVisibility(View.VISIBLE);
-                btnSaveNewGroup.setText("Save Widget");
-                btnSaveNewGroup.setOnClickListener(v -> saveData());
-            }
-            if (btnDelete != null) {
-                btnDelete.setVisibility(View.GONE);
-            }
-        } else {
-            if (btnSaveNewGroup != null) {
-                btnSaveNewGroup.setVisibility(View.GONE);
-            }
-            if (btnDelete != null) {
-                btnDelete.setVisibility(View.VISIBLE);
-                btnDelete.setOnClickListener(v -> confirmDeleteWidget());
-            }
+
+            @Override
+            public void onTabReselected(com.google.android.material.tabs.TabLayout.Tab tab) {}
+        });
+
+        if (savedInstanceState != null) {
+            tabs.selectTab(tabs.getTabAt(savedInstanceState.getInt("draft_tab", 0)));
         }
 
         // ─── Load members asynchronously ──────────────────────────────────
@@ -648,6 +665,8 @@ public class WidgetEditFragment extends Fragment {
 
     private void updateAppsSummary() {
         if (tvSelectedAppsCount == null) return;
+        android.widget.GridLayout appIcons = requireView().findViewById(R.id.editor_app_icons);
+        CollectionIcons.populate(appIcons, workingMembers, 8, true);
         int count = workingMembers.size();
         if (count == 0) {
             tvSelectedAppsCount.setText("No apps selected");
@@ -692,7 +711,7 @@ public class WidgetEditFragment extends Fragment {
         });
 
         new MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Apps in Widget")
+                .setTitle("Choose apps")
                 .setView(dialogView)
                 .setPositiveButton("Done", (dialog, which) -> {
                     updateAppsSummary();
@@ -709,7 +728,7 @@ public class WidgetEditFragment extends Fragment {
     private void confirmDeleteWidget() {
         if (originalWidgetName == null) return;
         new MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Delete Widget")
+                .setTitle("Delete collection")
                 .setMessage("Are you sure you want to delete \"" + originalWidgetName + "\"? This cannot be undone.")
                 .setPositiveButton("Delete", (dialog, which) -> {
                     SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(requireContext());
@@ -761,8 +780,31 @@ public class WidgetEditFragment extends Fragment {
         super.onResume();
         // Set the appropriate title.
         requireActivity().setTitle(originalWidgetName == null
-                ? R.string.title_new_widget
-                : R.string.title_edit_widget);
+                ? R.string.collection_create
+                : R.string.collection_edit);
+    }
+
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putStringArrayList("draft_apps", new ArrayList<>(workingMembers));
+        state.putString("draft_color", selectedColor);
+        state.putBoolean("draft_hide_badge", isHideLogo);
+        state.putBoolean("draft_hide_name", isHideText);
+        state.putBoolean("draft_transparent", isTransparent);
+        state.putBoolean("draft_device_color", isUseThemeColor);
+        state.putInt("draft_icon_size", customIconSize);
+        state.putInt("draft_spin", customSpeed);
+        state.putString("draft_fps", customFps);
+        state.putParcelable("draft_logo", pendingLogoUri);
+        state.putBoolean("draft_clear_logo", pendingLogoClear);
+        state.putParcelable("draft_background", pendingBackgroundUri);
+        state.putBoolean("draft_clear_background", pendingBackgroundClear);
+        View view = getView();
+        if (view != null) {
+            com.google.android.material.tabs.TabLayout tabs = view.findViewById(R.id.collection_editor_tabs);
+            state.putInt("draft_tab", Math.max(tabs.getSelectedTabPosition(), 0));
+        }
     }
 
     @Override
@@ -1036,18 +1078,6 @@ public class WidgetEditFragment extends Fragment {
         });
     }
 
-    // ─────────────────────────────────────────────────────────────────────
-    //  Auto Save handler
-    // ─────────────────────────────────────────────────────────────────────
-
-    @Override
-    public void onPause() {
-        super.onPause();
-        if (originalWidgetName != null && targetAppWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
-            saveData();
-        }
-    }
-
     private boolean saveData() {
         View root = getView();
         if (root == null) return false;
@@ -1060,7 +1090,7 @@ public class WidgetEditFragment extends Fragment {
 
         // Validate: name must not be empty. If empty, don't save.
         if (newName.isEmpty()) {
-            nameInput.setError("Widget name cannot be empty");
+            nameInput.setError("Enter a collection name");
             nameInput.requestFocus();
             androidx.core.widget.NestedScrollView scrollView = root.findViewById(R.id.scroll_view);
             if (scrollView != null) {
@@ -1074,7 +1104,9 @@ public class WidgetEditFragment extends Fragment {
 
         // Validate: workingMembers must not be empty.
         if (workingMembers.isEmpty()) {
-            Toast.makeText(requireContext(), "Select at least 1 app for this widget", Toast.LENGTH_LONG).show();
+            com.google.android.material.tabs.TabLayout tabs = root.findViewById(R.id.collection_editor_tabs);
+            tabs.selectTab(tabs.getTabAt(0));
+            Toast.makeText(requireContext(), "Choose at least one app", Toast.LENGTH_LONG).show();
             androidx.core.widget.NestedScrollView scrollView = root.findViewById(R.id.scroll_view);
             if (scrollView != null) {
                 View btnManageApps = root.findViewById(R.id.btn_manage_apps);
@@ -1243,35 +1275,8 @@ public class WidgetEditFragment extends Fragment {
             return true;
         }
 
-        if (originalWidgetName == null) {
-            AppWidgetManager appWidgetManager = AppWidgetManager.getInstance(requireContext());
-            if (appWidgetManager.isRequestPinAppWidgetSupported()) {
-                requestPinWidget(newName);
-                Toast.makeText(requireContext(), "Saved!", Toast.LENGTH_SHORT).show();
-            } else {
-                new MaterialAlertDialogBuilder(requireContext())
-                        .setTitle("Widget Saved")
-                        .setMessage("Widget saved successfully!\n\n" +
-                                "Your launcher (e.g. Total Launcher) does not support automatic widget pinning from apps.\n\n" +
-                                "To add this widget to your home screen:\n" +
-                                "1. Long-press an empty space on your home screen.\n" +
-                                "2. Open your launcher's widget menu (in Total Launcher: Edit Mode > + > Widget).\n" +
-                                "3. Select GolGol Launcher and choose '" + newName + "'.")
-                        .setPositiveButton("Got it", (dialog, which) -> {
-                            if (getActivity() != null) {
-                                getActivity().getSupportFragmentManager().popBackStack();
-                            }
-                        })
-                        .show();
-            }
-        } else {
-            // Update existing widgets when a widget is edited
-            SphereWidgetProvider.updateAllWidgets(requireContext());
-            Toast.makeText(requireContext(), "Saved!", Toast.LENGTH_SHORT).show();
-        }
-
-        // Update originalWidgetName so subsequent auto-saves (e.g. after config change)
-        // know the new identity of this widget.
+        SphereWidgetProvider.updateAllWidgets(requireContext());
+        Toast.makeText(requireContext(), "Collection saved", Toast.LENGTH_SHORT).show();
         originalWidgetName = newName;
         return true;
     }

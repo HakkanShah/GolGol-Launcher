@@ -19,7 +19,7 @@
     <string name="wallpaper_compatibility_summary">Some launchers, including One UI, limit how live wallpaper gestures work.</string>
 
     <string name="wallpaper_gallery">Wallpaper gallery</string>
-    <string name="wallpaper_background">Sphere background</string>
+    <string name="wallpaper_background">Backdrop</string>
     <string name="wallpaper_pick_photo">Choose a photo</string>
     <string name="wallpaper_device_photo">Set a device photo</string>
     <string name="wallpaper_reset">Reset sphere background</string>
@@ -65,7 +65,7 @@
     <string name="pref_sphere_radius_summary">Adjust the radius of the 3D sphere</string>
     <string name="pref_icon_size_title">Icon Size</string>
     <string name="pref_icon_size_summary">Adjust the size of app icons on the sphere</string>
-    <string name="pref_rotation_speed_title">Rotation speed</string>
+    <string name="pref_rotation_speed_title">Spin speed</string>
     <string name="pref_rotation_speed_summary">Idle spin and fling momentum multiplier (100 = 1×)</string>
     <string name="pref_gesture_tips_title">Gesture tips</string>
     <string name="pref_gesture_tips_summary">Spin the sphere without fighting the launcher</string>
@@ -186,13 +186,13 @@
     <string name="dashboard_haptics_summary">Feel a tap when opening apps and widgets.</string>
     <string name="sphere_visibility">Show the live sphere</string>
     <string name="sphere_visibility_summary">Control the sphere’s visibility on your home screen.</string>
-    <string name="sphere_preview_apply">Preview and apply</string>
+    <string name="sphere_preview_apply">Apply to home screen</string>
     <string name="sphere_appearance">Appearance</string>
-    <string name="sphere_motion">Size and motion</string>
-    <string name="sphere_apps">Apps on the sphere</string>
-    <string name="sphere_position">Sphere position</string>
+    <string name="sphere_motion">Size &amp; spin</string>
+    <string name="sphere_apps">Choose apps</string>
+    <string name="sphere_position">Place the sphere</string>
     <string name="sphere_icon_size">Icon size</string>
-    <string name="sphere_rotation">Rotation speed</string>
+    <string name="sphere_rotation">Spin speed</string>
     <string name="sphere_advanced_show">Show advanced settings</string>
     <string name="sphere_advanced_hide">Hide advanced settings</string>
     <string name="sphere_pages">Home screen pages</string>
@@ -205,9 +205,18 @@
     <string name="decrement_total_pages">Decrease total pages</string>
     <string name="increment_total_pages">Increase total pages</string>
     <string name="sphere_gestures">Gestures</string>
-    <string name="sphere_block">Block launcher gestures</string>
-    <string name="sphere_block_summary">Keep home screen gestures from interrupting sphere rotation.</string>
+    <string name="sphere_block">Keep swipes on the sphere</string>
+    <string name="sphere_block_summary">Capture home screen swipes when optional launcher detection confirms the workspace.</string>
     <string name="sphere_radius">Gesture capture area</string>
     <string name="sphere_picker_unavailable">Android’s live wallpaper preview is unavailable.</string>
     <string name="sphere_slider_value">%1$s · %2$d%%</string>
+    <string name="pin_sphere_shortcut">Add pop-up sphere to home</string>
+    <string name="open_sphere_shortcut">Open sphere</string>
+    <string name="sphere_shortcut_unsupported">Long-press your home screen, open Widgets, and add GolGol Pop-up Sphere. Tap the widget to open it and hide the live sphere on your home screen.</string>
+    <string name="lock_screen_motion">Lock screen motion</string>
+    <string name="lock_screen_motion_summary">Slow spin while the lock screen is visible. Drag to rotate on supported devices.</string>
+    <string name="lock_drag_received">Last lock-screen visit: Android delivered a drag.</string>
+    <string name="lock_drag_not_received">Last lock-screen visit: no drag received.</string>
+    <string name="popup_widget_name">GolGol Pop-up Sphere</string>
+    <string name="popup_widget_description">Tap to expand your app sphere. Tap outside it to close.</string>
 </resources>

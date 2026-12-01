@@ -18,6 +18,10 @@ Put your favorite apps on a 3D sphere. Spin it to browse, tap an icon to open it
 
 ![Four wallpaper designs with Violet Transit marked as the default](docs/images/wallpaper-gallery.webp)
 
+## Download and updates
+
+Download the APK from the [latest GitHub release](https://github.com/HakkanShah/GolGol-Launcher/releases/latest). Starting with v3.5.0, open GolGol Launcher to check automatically for new stable releases, or go to **Settings → Check for updates**. Android asks you to confirm installation.
+
 ## Build and install
 
 Install JDK 17 and Android SDK Platform 35. Open the project in Android Studio and run the `app` configuration, or build and install a debug APK from the command line.

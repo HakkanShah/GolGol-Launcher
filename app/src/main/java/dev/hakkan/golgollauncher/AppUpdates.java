@@ -1,0 +1,283 @@
+package dev.hakkan.golgollauncher;
+
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.provider.Settings;
+import android.util.Log;
+import android.widget.Toast;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.core.content.FileProvider;
+import androidx.lifecycle.Lifecycle;
+
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URL;
+import java.security.MessageDigest;
+import java.util.Arrays;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import javax.net.ssl.HttpsURLConnection;
+
+final class AppUpdates {
+    private static final String REPOSITORY = "HakkanShah/GolGol-Launcher";
+    private static final long CHECK_INTERVAL = 6 * 60 * 60 * 1000L;
+    private static final long MAX_APK_BYTES = 100 * 1024 * 1024L;
+
+    private final LiveWallpaperSettings activity;
+    private final SharedPreferences preferences;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ActivityResultLauncher<Intent> sourceSettings;
+    private final File apk;
+    private boolean busy;
+    private Runnable pendingResult;
+    private androidx.appcompat.app.AlertDialog dialog;
+
+    AppUpdates(LiveWallpaperSettings activity) {
+        this.activity = activity;
+        preferences = activity.getSharedPreferences("app_updates", 0);
+        apk = new File(activity.getCacheDir(), "updates/GolGol-Launcher.apk");
+        sourceSettings = activity.registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(), result -> {
+                    if (activity.getPackageManager().canRequestPackageInstalls() && apk.isFile()) {
+                        verifyAndInstall();
+                    }
+                });
+    }
+
+    void onResume() {
+        if (pendingResult != null) {
+            Runnable result = pendingResult;
+            pendingResult = null;
+            result.run();
+        } else {
+            check(false);
+        }
+    }
+
+    void check(boolean manual) {
+        if (busy || (dialog != null && dialog.isShowing())) return;
+        long elapsed = System.currentTimeMillis() - preferences.getLong("last_check", 0);
+        if (!manual && elapsed >= 0 && elapsed < CHECK_INTERVAL) return;
+        if (manual) message(R.string.update_checking);
+        run(() -> {
+            JSONObject release = readRelease();
+            String tag = release.getString("tag_name");
+            PackageInfo installed = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0);
+            if (release.optBoolean("draft") || release.optBoolean("prerelease")
+                    || !isNewer(tag, installed.versionName)) {
+                deliver(() -> {
+                    preferences.edit().putLong("last_check", System.currentTimeMillis()).apply();
+                    if (manual) message(R.string.update_current);
+                });
+                return;
+            }
+            JSONArray assets = release.getJSONArray("assets");
+            for (int i = 0; i < assets.length(); i++) {
+                JSONObject asset = assets.getJSONObject(i);
+                String name = asset.getString("name");
+                if (!name.equals("GolGol-Launcher.apk")
+                        && !name.equals("GolGolLauncher-" + tag.substring(1) + ".apk")
+                        && !name.equals("GolGol-Launcher-" + tag.substring(1) + "-debug.apk")) continue;
+                String url = "https://github.com/" + REPOSITORY + "/releases/download/" + tag + "/" + name;
+                String digest = asset.optString("digest");
+                long size = asset.optLong("size");
+                if (!url.equals(asset.optString("browser_download_url"))
+                        || !digest.matches("sha256:[0-9a-f]{64}") || size <= 0 || size > MAX_APK_BYTES) continue;
+                deliver(() -> offer(tag, url, digest, size));
+                return;
+            }
+            throw new IOException("Missing verified update APK");
+        }, manual ? R.string.update_check_failed : 0);
+    }
+
+    private void offer(String tag, String url, String digest, long size) {
+        preferences.edit().putLong("last_check", System.currentTimeMillis()).apply();
+        dialog = new MaterialAlertDialogBuilder(activity)
+                .setTitle(activity.getString(R.string.update_available, tag.substring(1)))
+                .setMessage(R.string.update_description)
+                .setNegativeButton(R.string.update_later, null)
+                .setPositiveButton(R.string.update_download, (d, which) -> {
+                    message(R.string.update_downloading);
+                    run(() -> {
+                        download(url, digest, size);
+                        deliver(this::install);
+                    }, R.string.update_download_failed);
+                }).show();
+    }
+
+    private void download(String url, String digest, long size) throws Exception {
+        File directory = apk.getParentFile();
+        if (directory == null || (!directory.isDirectory() && !directory.mkdirs())) {
+            throw new IOException("Could not create update cache");
+        }
+        File partial = File.createTempFile("download-", ".apk", directory);
+        HttpsURLConnection connection = null;
+        try {
+            connection = open(url, "application/octet-stream");
+            MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
+            long written = 0;
+            try (InputStream input = connection.getInputStream();
+                 FileOutputStream output = new FileOutputStream(partial)) {
+                byte[] buffer = new byte[32 * 1024];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    written += count;
+                    if (written > size || Thread.currentThread().isInterrupted()) {
+                        throw new IOException("Download exceeded expected size or was cancelled");
+                    }
+                    output.write(buffer, 0, count);
+                    sha256.update(buffer, 0, count);
+                }
+            }
+            StringBuilder hash = new StringBuilder("sha256:");
+            for (byte value : sha256.digest()) {
+                hash.append(Character.forDigit((value & 0xff) >>> 4, 16));
+                hash.append(Character.forDigit(value & 0xf, 16));
+            }
+            if (written != size || !digest.contentEquals(hash)) throw new IOException("APK digest mismatch");
+            verify(partial);
+            if (!partial.renameTo(apk)) throw new IOException("Could not stage verified APK");
+        } finally {
+            if (connection != null) connection.disconnect();
+            partial.delete();
+        }
+    }
+
+    private void verify(File file) throws Exception {
+        PackageManager manager = activity.getPackageManager();
+        int flags = PackageManager.GET_SIGNING_CERTIFICATES;
+        PackageInfo installed = manager.getPackageInfo(activity.getPackageName(), flags);
+        PackageInfo candidate = manager.getPackageArchiveInfo(file.getAbsolutePath(), flags);
+        if (candidate == null || !installed.packageName.equals(candidate.packageName)
+                || candidate.getLongVersionCode() <= installed.getLongVersionCode()
+                || candidate.signingInfo == null || installed.signingInfo == null
+                || !Arrays.equals(candidate.signingInfo.getApkContentsSigners(),
+                        installed.signingInfo.getApkContentsSigners())) {
+            throw new IOException("The APK cannot upgrade this installation");
+        }
+    }
+
+    private void verifyAndInstall() {
+        run(() -> {
+            verify(apk);
+            deliver(this::install);
+        }, R.string.update_download_failed);
+    }
+
+    private void install() {
+        if (!activity.getPackageManager().canRequestPackageInstalls()) {
+            dialog = new MaterialAlertDialogBuilder(activity)
+                    .setTitle(R.string.update_permission_title)
+                    .setMessage(R.string.update_permission_message)
+                    .setNegativeButton(R.string.update_later, null)
+                    .setPositiveButton(R.string.update_open_settings, (d, which) -> {
+                        try {
+                            sourceSettings.launch(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:" + activity.getPackageName())));
+                        } catch (android.content.ActivityNotFoundException e) {
+                            message(R.string.update_install_failed);
+                        }
+                    }).show();
+            return;
+        }
+        Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".updates", apk);
+        Intent intent = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            activity.startActivity(intent);
+        } catch (android.content.ActivityNotFoundException e) {
+            message(R.string.update_install_failed);
+        }
+    }
+
+    private static JSONObject readRelease() throws Exception {
+        HttpsURLConnection connection = open("https://api.github.com/repos/" + REPOSITORY
+                + "/releases/latest", "application/vnd.github+json");
+        try (InputStream input = connection.getInputStream()) {
+            ByteArrayOutputStream response = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                if (response.size() + count > 512 * 1024) throw new IOException("Release metadata too large");
+                response.write(buffer, 0, count);
+            }
+            return new JSONObject(new String(response.toByteArray(), java.nio.charset.StandardCharsets.UTF_8));
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private static HttpsURLConnection open(String url, String accept) throws IOException {
+        HttpsURLConnection connection = (HttpsURLConnection) new URL(url).openConnection();
+        connection.setConnectTimeout(15000);
+        connection.setReadTimeout(20000);
+        connection.setRequestProperty("Accept", accept);
+        return connection;
+    }
+
+    static boolean isNewer(String tag, String installed) {
+        if (installed == null || !tag.matches("v[0-9]{1,9}\\.[0-9]{1,9}\\.[0-9]{1,9}")
+                || !installed.matches("[0-9]{1,9}\\.[0-9]{1,9}\\.[0-9]{1,9}")) return false;
+        String[] latest = tag.substring(1).split("\\.");
+        String[] current = installed.split("\\.");
+        for (int i = 0; i < latest.length; i++) {
+            int comparison = Integer.compare(Integer.parseInt(latest[i]), Integer.parseInt(current[i]));
+            if (comparison != 0) return comparison > 0;
+        }
+        return false;
+    }
+
+    private void run(UpdateTask task, int error) {
+        busy = true;
+        worker.execute(() -> {
+            try {
+                task.run();
+            } catch (Exception e) {
+                Log.w("GolGolUpdates", "Update operation failed", e);
+                deliver(() -> {
+                    if (error != 0) message(error);
+                });
+            }
+        });
+    }
+
+    private void deliver(Runnable action) {
+        activity.runOnUiThread(() -> {
+            busy = false;
+            Lifecycle.State state = activity.getLifecycle().getCurrentState();
+            if (state.isAtLeast(Lifecycle.State.RESUMED)) {
+                action.run();
+            } else if (state != Lifecycle.State.DESTROYED) {
+                pendingResult = action;
+            }
+        });
+    }
+
+    private void message(int text) {
+        Toast.makeText(activity, text, Toast.LENGTH_LONG).show();
+    }
+
+    void close() {
+        worker.shutdownNow();
+        if (dialog != null) dialog.dismiss();
+    }
+
+    private interface UpdateTask {
+        void run() throws Exception;
+    }
+}

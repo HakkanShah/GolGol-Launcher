@@ -27,7 +27,6 @@ import com.badlogic.gdx.graphics.g2d.TextureRegion;
 
 import java.io.File;
 import java.io.FileOutputStream;
-import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -77,10 +76,10 @@ public class AppFetcher {
     /**
      * Standard icon size in pixels. 192×192 provides crisp rendering on
      * xxxhdpi displays (Galaxy S25 Ultra is 510 DPI) while keeping VRAM
-     * usage reasonable. Each RGBA8888 icon = 192² × 4 = ~144 KB on GPU.
-     * For 30 icons, total icon VRAM ≈ 4.3 MB — well within budget.
+     * usage reasonable. Each RGBA8888 icon uses 100 KiB on the GPU.
+     * For 30 icons, total icon VRAM is about 3 MiB — well within budget.
      */
-    private static final int ICON_SIZE = 192;
+    private static final int ICON_SIZE = 160;
 
     /**
      * SharedPreferences key for the set of selected package names.
@@ -88,8 +87,18 @@ public class AppFetcher {
      */
     public static final String PREF_SELECTED_APPS = "selected_app_packages";
 
-    /** Cache of loaded app icon Bitmaps to make activity launches instantaneous. */
-    private static final java.util.Map<String, Bitmap> sIconCache = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final android.util.LruCache<String, Bitmap> ICON_CACHE =
+            new android.util.LruCache<String, Bitmap>(2 * 1024 * 1024) {
+                @Override protected int sizeOf(String key, Bitmap bitmap) {
+                    return bitmap.getAllocationByteCount();
+                }
+            };
+
+    static void clearIconCache() {
+        // Other renderers may be uploading an evicted bitmap. The GC releases
+        // it when their temporary references are gone.
+        ICON_CACHE.evictAll();
+    }
 
     // ═══════════════════════════════════════════════════════════════════════
     //  Data Class — Holds app metadata + texture for a single sphere node
@@ -204,29 +213,7 @@ public class AppFetcher {
 
                 AppNode node = new AppNode(packageName, appName);
 
-                Bitmap bitmap = sIconCache.get(packageName);
-                if (bitmap == null) {
-                    IconPackManager iconPackManager = IconPackManager.getInstance(context);
-                    Drawable drawable = null;
-                    Intent launchIntent = pm.getLaunchIntentForPackage(packageName);
-                    if (launchIntent != null && launchIntent.getComponent() != null) {
-                        drawable = iconPackManager.getIcon("ComponentInfo{" + packageName + "/" + launchIntent.getComponent().getClassName() + "}");
-                    }
-                    
-                    if (drawable == null) {
-                        drawable = pm.getApplicationIcon(appInfo);
-                    }
-                    bitmap = drawableToBitmap(drawable, ICON_SIZE);
-                    if (bitmap != null) {
-                        sIconCache.put(packageName, bitmap);
-                    }
-                }
-
-                if (bitmap != null) {
-                    node.iconTexture = bitmapToTexture(bitmap);
-                    node.iconRegion = new TextureRegion(node.iconTexture);
-                    // Do NOT recycle the bitmap here anymore! It is cached.
-                }
+                loadIconTexture(context, pm, appInfo, node);
 
                 // ─── Assign group metadata via WidgetStore ────────────────
                 WidgetStore.Widget g = packageToWidget.get(packageName);
@@ -284,28 +271,7 @@ public class AppFetcher {
 
                 AppNode node = new AppNode(packageName, appName);
 
-                Bitmap bitmap = sIconCache.get(packageName);
-                if (bitmap == null) {
-                    IconPackManager iconPackManager = IconPackManager.getInstance(context);
-                    Drawable drawable = null;
-                    Intent launchIntent = pm.getLaunchIntentForPackage(packageName);
-                    if (launchIntent != null && launchIntent.getComponent() != null) {
-                        drawable = iconPackManager.getIcon("ComponentInfo{" + packageName + "/" + launchIntent.getComponent().getClassName() + "}");
-                    }
-                    
-                    if (drawable == null) {
-                        drawable = pm.getApplicationIcon(appInfo);
-                    }
-                    bitmap = drawableToBitmap(drawable, ICON_SIZE);
-                    if (bitmap != null) {
-                        sIconCache.put(packageName, bitmap);
-                    }
-                }
-
-                if (bitmap != null) {
-                    node.iconTexture = bitmapToTexture(bitmap);
-                    node.iconRegion = new TextureRegion(node.iconTexture);
-                }
+                loadIconTexture(context, pm, appInfo, node);
 
                 nodes.add(node);
             } catch (Exception e) {
@@ -566,6 +532,29 @@ public class AppFetcher {
      * @param size      Target width and height in pixels
      * @return ARGB_8888 Bitmap, or null if conversion fails
      */
+    private static void loadIconTexture(Context context, PackageManager manager,
+                                        ApplicationInfo app, AppNode node) throws PackageManager.NameNotFoundException {
+        String pack = PreferenceManager.getDefaultSharedPreferences(context)
+                .getString(IconPackManager.PREF_ICON_PACK, "");
+        String key = pack + ":" + app.packageName + ":" + app.sourceDir;
+        Bitmap bitmap = ICON_CACHE.get(key);
+        if (bitmap == null) {
+            Drawable icon = null;
+            Intent launch = manager.getLaunchIntentForPackage(app.packageName);
+            if (launch != null && launch.getComponent() != null) {
+                String component = "ComponentInfo{" + app.packageName + "/"
+                        + launch.getComponent().getClassName() + "}";
+                icon = IconPackManager.getInstance(context).getIcon(component);
+            }
+            if (icon == null) icon = manager.getApplicationIcon(app);
+            bitmap = drawableToBitmap(icon, ICON_SIZE);
+            if (bitmap == null) return;
+            ICON_CACHE.put(key, bitmap);
+        }
+        node.iconTexture = bitmapToTexture(bitmap);
+        node.iconRegion = new TextureRegion(node.iconTexture);
+    }
+
     private static Bitmap drawableToBitmap(Drawable drawable, int size) {
         if (drawable == null) return null;
 
@@ -593,18 +582,9 @@ public class AppFetcher {
     /**
      * Converts an Android Bitmap to a libGDX Texture.
      *
-     * ─── Why not use Gdx.graphics.newTexture(Bitmap)? ───────────────────
-     *
-     * libGDX doesn't have a direct Bitmap→Texture API. We must:
-     * 1. Extract raw RGBA pixels from the Bitmap into a ByteBuffer
-     * 2. Wrap the buffer in a libGDX Pixmap
-     * 3. Create a Texture from the Pixmap
-     *
-     * ─── ARGB → RGBA Color Channel Reordering ──────────────────────────
-     *
-     * Android Bitmaps use ARGB_8888 byte order: [A][R][G][B]
-     * libGDX Pixmaps use RGBA8888 byte order:   [R][G][B][A]
-     * We must swizzle each pixel's channels during the copy.
+     * Converts one bitmap row at a time directly into the Pixmap pixel buffer
+     * so a wallpaper-sized upload does not allocate two full-size copies.
+     * Android stores ARGB integers, while the Pixmap expects RGBA bytes.
      *
      * @param bitmap  Source Android Bitmap (ARGB_8888)
      * @return libGDX Texture with linear filtering enabled
@@ -613,46 +593,25 @@ public class AppFetcher {
         int width = bitmap.getWidth();
         int height = bitmap.getHeight();
 
-        // ─── Extract pixels and reorder ARGB → RGBA ────────────────────
-        int[] pixels = new int[width * height];
-        bitmap.getPixels(pixels, 0, width, 0, 0, width, height);
-
-        ByteBuffer buffer = ByteBuffer.allocateDirect(width * height * 4);
-
-        for (int pixel : pixels) {
-            // Android ARGB_8888 layout: 0xAARRGGBB
-            // Extract each channel and repack as RGBA
-            buffer.put((byte) ((pixel >> 16) & 0xFF)); // R
-            buffer.put((byte) ((pixel >> 8) & 0xFF));  // G
-            buffer.put((byte) (pixel & 0xFF));          // B
-            buffer.put((byte) ((pixel >> 24) & 0xFF)); // A
-        }
-
-        buffer.flip(); // Reset position to 0 for Pixmap read
-
-        // ─── Create Pixmap from raw RGBA buffer ─────────────────────────
         Pixmap pixmap = new Pixmap(width, height, Pixmap.Format.RGBA8888);
-
-        // Copy our reordered buffer into the Pixmap's native buffer
-        ByteBuffer pixmapBuffer = pixmap.getPixels();
-        pixmapBuffer.clear();
-        pixmapBuffer.put(buffer);
-        pixmapBuffer.flip();
-
-        // ─── Create GPU Texture ─────────────────────────────────────────
-        Texture texture = new Texture(pixmap);
-
-        // Use linear filtering for smooth icon appearance when the sphere
-        // rotates and icons are viewed at various angles/distances
-        texture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
-
-        // Clamp to edge to prevent texture bleeding at icon borders
-        texture.setWrap(Texture.TextureWrap.ClampToEdge, Texture.TextureWrap.ClampToEdge);
-
-        // Pixmap native memory is no longer needed — texture now owns the GPU data
-        pixmap.dispose();
-
-        return texture;
+        try {
+            int[] row = new int[width];
+            java.nio.IntBuffer rgba = pixmap.getPixels().duplicate()
+                    .order(java.nio.ByteOrder.BIG_ENDIAN).asIntBuffer();
+            for (int y = 0; y < height; y++) {
+                bitmap.getPixels(row, 0, width, 0, y, width, 1);
+                for (int x = 0; x < width; x++) {
+                    row[x] = Integer.rotateLeft(row[x], 8);
+                }
+                rgba.put(row);
+            }
+            Texture texture = new Texture(pixmap);
+            texture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
+            texture.setWrap(Texture.TextureWrap.ClampToEdge, Texture.TextureWrap.ClampToEdge);
+            return texture;
+        } finally {
+            pixmap.dispose();
+        }
     }
 
     // ═══════════════════════════════════════════════════════════════════════

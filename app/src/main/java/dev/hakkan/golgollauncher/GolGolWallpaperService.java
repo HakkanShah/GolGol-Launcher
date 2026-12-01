@@ -1,28 +1,192 @@
 package dev.hakkan.golgollauncher;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.app.Activity;
+import android.app.Application;
+import android.app.KeyguardManager;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
+import android.view.SurfaceHolder;
 import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration;
 import com.badlogic.gdx.backends.android.AndroidLiveWallpaperService;
 
 public class GolGolWallpaperService extends AndroidLiveWallpaperService {
     private TouchOverlayView overlayView;
     private WindowManager.LayoutParams overlayParams;
-    private boolean isOverlayAdded = false;
+    private boolean isOverlayAdded;
     private SharedPreferences prefs;
+    private volatile GolGolWallpaperEngine visibleHomeEngine;
+    private volatile long homeWindowEpoch;
+    public static final String PREF_LOCK_SCREEN_MOTION = "pref_lock_screen_motion";
+    public static final String PREF_LOCK_SCREEN_DRAG_STATUS = "lock_screen_drag_status";
+    private boolean lockProbeStarted;
+    private GolGolWallpaperEngine lockDragEngine;
+    private static final long LOCK_FRAME_DELAY_MS = 50;
+    private static final long ACTIVE_LOCK_FRAME_DELAY_MS = 34;
+    private static final long IDLE_FRAME_DELAY_MS = 34;
+    private static final long TOUCH_BOOST_MS = 650;
+    private final Handler wallpaperHandler = new Handler(Looper.getMainLooper());
+    private volatile boolean lockScreenShowing;
+    private volatile boolean displayInteractive = true;
+    private volatile boolean lockMotionEnabled;
+    private GolGolWallpaperEngine visiblePreviewEngine;
+    private KeyguardManager keyguard;
+    private PowerManager power;
+    private boolean sphereEnabled;
+    private volatile boolean popupOnly;
+    private boolean batterySaver;
+    private int targetFps = 120;
+    private long lastTouchUptime = -TOUCH_BOOST_MS;
+    private WallpaperRenderMode renderMode = WallpaperRenderMode.STOPPED;
+    private final SharedPreferences.OnSharedPreferenceChangeListener motionPreferences = (settings, key) -> {
+        if (PREF_LOCK_SCREEN_MOTION.equals(key) || "pref_permanent_sphere_enabled".equals(key)
+                || "pref_target_fps".equals(key) || PopUpSphereWidget.PREF_POPUP_ONLY.equals(key)) {
+            readMotionPreferences();
+            updateRenderMode();
+        }
+    };
+    private final Runnable screenStateCheck = this::refreshScreenState;
+    private final BroadcastReceiver screenEvents = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            refreshScreenState();
+            wallpaperHandler.removeCallbacks(screenStateCheck);
+            if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
+                // Some devices report the keyguard after the display wakes.
+                wallpaperHandler.postDelayed(screenStateCheck, 180);
+                wallpaperHandler.postDelayed(screenStateCheck, 700);
+            }
+        }
+    };
+    private final Runnable motionFrame = new Runnable() {
+        @Override public void run() {
+            if (!isPacedMotion() || app == null) return;
+            if (renderMode == WallpaperRenderMode.LOCK_SCREEN_MOTION && lockDragEngine != null) {
+                lockDragEngine.deliverLockDrag();
+            }
+            app.getGraphics().requestRendering();
+            wallpaperHandler.postDelayed(this, nextFrameDelay());
+        }
+    };
+
     public static volatile boolean isActivityActive = false;
 
-    @androidx.annotation.Nullable
-    public android.view.View getOverlayView() {
-        return isOverlayAdded ? overlayView : null;
+    private final Application.ActivityLifecycleCallbacks activityCallbacks = new Application.ActivityLifecycleCallbacks() {
+        private int resumedActivities;
+
+        @Override public void onActivityCreated(Activity activity, Bundle state) {}
+        @Override public void onActivityStarted(Activity activity) {}
+
+        @Override public void onActivityResumed(Activity activity) {
+            resumedActivities++;
+            isActivityActive = true;
+            homeWindowEpoch++;
+            removeOverlay();
+            updateRenderMode();
+        }
+
+        @Override public void onActivityPaused(Activity activity) {
+            resumedActivities = Math.max(0, resumedActivities - 1);
+            isActivityActive = resumedActivities > 0;
+            updateRenderMode();
+        }
+
+        @Override public void onActivityStopped(Activity activity) {}
+        @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) {}
+        @Override public void onActivityDestroyed(Activity activity) {}
+    };
+
+    boolean isHomeWallpaperVisible() {
+        return visibleHomeEngine != null;
+    }
+
+    long getHomeWindowEpoch() {
+        return homeWindowEpoch;
+    }
+
+    boolean isLockScreenShowing() {
+        return lockScreenShowing;
+    }
+
+    boolean isDisplayInteractive() {
+        return displayInteractive;
+    }
+
+    boolean isLockMotionEnabled() {
+        return lockMotionEnabled;
+    }
+
+    boolean usesPopupOnHomeScreen() {
+        return popupOnly;
+    }
+
+    private void readMotionPreferences() {
+        popupOnly = prefs.getBoolean(PopUpSphereWidget.PREF_POPUP_ONLY, false);
+        lockMotionEnabled = prefs.getBoolean(PREF_LOCK_SCREEN_MOTION, false);
+        sphereEnabled = prefs.getBoolean("pref_permanent_sphere_enabled", false);
+        try {
+            targetFps = Math.max(30, Math.min(120, Integer.parseInt(prefs.getString("pref_target_fps", "120"))));
+        } catch (NumberFormatException e) {
+            targetFps = 120;
+        }
+    }
+
+    private boolean isPacedMotion() {
+        return renderMode == WallpaperRenderMode.HOME_MOTION
+                || renderMode == WallpaperRenderMode.LOCK_SCREEN_MOTION;
+    }
+
+    private long nextFrameDelay() {
+        boolean recentlyTouched = SystemClock.uptimeMillis() - lastTouchUptime < TOUCH_BOOST_MS;
+        if (renderMode == WallpaperRenderMode.LOCK_SCREEN_MOTION) {
+            return recentlyTouched && !batterySaver ? ACTIVE_LOCK_FRAME_DELAY_MS : LOCK_FRAME_DELAY_MS;
+        }
+        return recentlyTouched && !batterySaver ? Math.max(1, Math.round(1000f / targetFps)) : IDLE_FRAME_DELAY_MS;
+    }
+
+    private void refreshScreenState() {
+        boolean locked = keyguard != null && keyguard.isKeyguardLocked();
+        boolean interactive = power == null || power.isInteractive();
+        boolean saving = power != null && power.isPowerSaveMode();
+        if (locked == lockScreenShowing && interactive == displayInteractive && saving == batterySaver) return;
+        batterySaver = saving;
+        lockScreenShowing = locked;
+        displayInteractive = interactive;
+        homeWindowEpoch++;
+        if (locked || !interactive) removeOverlay();
+        updateRenderMode();
+    }
+
+    private void updateRenderMode() {
+        wallpaperHandler.removeCallbacks(motionFrame);
+        if (!lockScreenShowing || !displayInteractive || !lockMotionEnabled) {
+            lockProbeStarted = false;
+            lockDragEngine = null;
+        }
+        renderMode = WallpaperRenderMode.select(visibleHomeEngine != null, visiblePreviewEngine != null,
+                displayInteractive, lockScreenShowing, lockMotionEnabled,
+                sphereEnabled && !isActivityActive && (lockScreenShowing || !popupOnly));
+        if (app == null || app.getGraphics() == null) return;
+        app.getGraphics().setContinuousRendering(renderMode == WallpaperRenderMode.CONTINUOUS);
+        if (renderMode == WallpaperRenderMode.LOCK_SCREEN_MOTION && !lockProbeStarted) {
+            lockProbeStarted = true;
+            prefs.edit().putInt(PREF_LOCK_SCREEN_DRAG_STATUS, 0).apply();
+        }
+        if (renderMode != WallpaperRenderMode.STOPPED) app.getGraphics().requestRendering();
+        if (isPacedMotion()) wallpaperHandler.postDelayed(motionFrame, nextFrameDelay());
     }
 
     @Override
@@ -30,50 +194,41 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         super.onCreate();
         bypassHiddenApiRestrictions();
         prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this);
-
-        getApplication().registerActivityLifecycleCallbacks(new android.app.Application.ActivityLifecycleCallbacks() {
-            private int resumedActivities = 0;
-
-            @Override
-            public void onActivityCreated(android.app.Activity activity, android.os.Bundle savedInstanceState) {}
-
-            @Override
-            public void onActivityStarted(android.app.Activity activity) {}
-
-            @Override
-            public void onActivityResumed(android.app.Activity activity) {
-                resumedActivities++;
-                isActivityActive = true;
-                android.util.Log.d("GolGolWallpaperService", "Activity resumed: " + activity.getClass().getSimpleName() + ", total active: " + resumedActivities);
-                removeOverlay();
-            }
-
-            @Override
-            public void onActivityPaused(android.app.Activity activity) {
-                resumedActivities = Math.max(0, resumedActivities - 1);
-                if (resumedActivities == 0) {
-                    isActivityActive = false;
-                }
-                android.util.Log.d("GolGolWallpaperService", "Activity paused: " + activity.getClass().getSimpleName() + ", total active: " + resumedActivities);
-            }
-
-            @Override
-            public void onActivityStopped(android.app.Activity activity) {}
-
-            @Override
-            public void onActivitySaveInstanceState(android.app.Activity activity, android.os.Bundle outState) {}
-
-            @Override
-            public void onActivityDestroyed(android.app.Activity activity) {}
-        });
+        readMotionPreferences();
+        prefs.registerOnSharedPreferenceChangeListener(motionPreferences);
+        keyguard = getSystemService(KeyguardManager.class);
+        power = getSystemService(PowerManager.class);
+        IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_ON);
+        filter.addAction(Intent.ACTION_SCREEN_OFF);
+        filter.addAction(Intent.ACTION_USER_PRESENT);
+        filter.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
+        androidx.core.content.ContextCompat.registerReceiver(this, screenEvents, filter,
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
+        refreshScreenState();
+        getApplication().registerActivityLifecycleCallbacks(activityCallbacks);
     }
 
-    private void bypassHiddenApiRestrictions() {
-        try {
-            org.lsposed.hiddenapibypass.HiddenApiBypass.addHiddenApiExemptions("L");
-            android.util.Log.d("GolGolWallpaperService", "Successfully bypassed hidden API restrictions using LSPosed HiddenApiBypass");
-        } catch (Throwable e) {
-            android.util.Log.e("GolGolWallpaperService", "Failed to bypass hidden API restrictions using HiddenApiBypass", e);
+    @Override
+    public void onDestroy() {
+        getApplication().unregisterActivityLifecycleCallbacks(activityCallbacks);
+        unregisterReceiver(screenEvents);
+        wallpaperHandler.removeCallbacks(screenStateCheck);
+        prefs.unregisterOnSharedPreferenceChangeListener(motionPreferences);
+        wallpaperHandler.removeCallbacks(motionFrame);
+        renderMode = WallpaperRenderMode.STOPPED;
+        visiblePreviewEngine = null;
+        visibleHomeEngine = null;
+        homeWindowEpoch++;
+        isActivityActive = false;
+        removeOverlay();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            AppFetcher.clearIconCache();
         }
     }
 
@@ -83,30 +238,167 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
     }
 
     public class GolGolWallpaperEngine extends AndroidWallpaperEngine {
+        private final int touchSlop = ViewConfiguration.get(GolGolWallpaperService.this).getScaledTouchSlop();
+        private final WallpaperTapPolicy taps = new WallpaperTapPolicy(touchSlop);
+        private float lastZoom;
+        private long dragEpoch = -1;
+        private float dragStartX, dragStartY, lastDragX, lastDragY, dragX, dragY;
+        private boolean trackingLockDrag;
+        private boolean lockDragged;
+
         @Override
         public void onZoomChanged(float zoom) {
             super.onZoomChanged(zoom);
-            if (app != null && app.getApplicationListener() instanceof SphereEngine) {
-                ((SphereEngine) app.getApplicationListener()).onWallpaperZoom(zoom);
+            float previous = lastZoom;
+            lastZoom = zoom;
+            if (visibleHomeEngine == this) {
+                if (WallpaperTapPolicy.isWorkspaceZoom(previous) && !WallpaperTapPolicy.isWorkspaceZoom(zoom)) {
+                    homeWindowEpoch++;
+                }
+                if (app != null && app.getApplicationListener() instanceof SphereEngine) {
+                    ((SphereEngine) app.getApplicationListener()).onWallpaperZoom(zoom);
+                }
             }
         }
 
         @Override
         public void onVisibilityChanged(boolean visible) {
             super.onVisibilityChanged(visible);
-            if (visible) {
-                if (app != null && app.getApplicationListener() instanceof SphereEngine) {
-                    ((SphereEngine) app.getApplicationListener()).setPreviewModeAuthoritative(isPreview());
-                }
-            } else {
+            visible = engineIsVisible;
+            if (isPreview() && visible) visiblePreviewEngine = this;
+            else if (visiblePreviewEngine == this) visiblePreviewEngine = null;
+            if (!isPreview() && visible && visibleHomeEngine != this) {
+                visibleHomeEngine = this;
+                homeWindowEpoch++;
+                taps.cancel(SystemClock.uptimeMillis());
+            } else if (!visible && visibleHomeEngine == this) {
+                visibleHomeEngine = null;
+                homeWindowEpoch++;
                 removeOverlay();
             }
+            if (visible && app != null && app.getApplicationListener() instanceof SphereEngine) {
+                SphereEngine sphere = (SphereEngine) app.getApplicationListener();
+                sphere.setPreviewModeAuthoritative(isPreview());
+                if (!isPreview()) sphere.onWallpaperZoom(lastZoom);
+            }
+            refreshScreenState();
+            updateRenderMode();
         }
 
         @Override
         public void onDestroy() {
-            removeOverlay();
+            if (lockDragEngine == this) lockDragEngine = null;
+            if (visiblePreviewEngine == this) visiblePreviewEngine = null;
+            if (visibleHomeEngine == this) {
+                visibleHomeEngine = null;
+                homeWindowEpoch++;
+                removeOverlay();
+            }
+            updateRenderMode();
             super.onDestroy();
+        }
+
+        @Override
+        public void onSurfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+            super.onSurfaceChanged(holder, format, width, height);
+            refreshScreenState();
+            updateRenderMode();
+        }
+
+        @Override
+        public void onTouchEvent(MotionEvent event) {
+            if (!isPreview() && event.getActionMasked() == MotionEvent.ACTION_DOWN) refreshScreenState();
+            if (!isPreview() && lockScreenShowing) {
+                handleLockDrag(event);
+                return;
+            }
+            if (visibleHomeEngine == this) {
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE
+                        || action == MotionEvent.ACTION_UP) lastTouchUptime = SystemClock.uptimeMillis();
+                switch (action) {
+                    case MotionEvent.ACTION_DOWN:
+                        taps.down(event.getX(), event.getY());
+                        break;
+                    case MotionEvent.ACTION_MOVE:
+                        taps.move(event.getX(), event.getY());
+                        break;
+                    case MotionEvent.ACTION_POINTER_DOWN:
+                        taps.markDrag();
+                        break;
+                    case MotionEvent.ACTION_UP:
+                        taps.move(event.getX(), event.getY());
+                        taps.up(event.getEventTime());
+                        break;
+                    case MotionEvent.ACTION_CANCEL:
+                        taps.cancel(event.getEventTime());
+                        break;
+                }
+            }
+            super.onTouchEvent(event);
+        }
+
+        private void handleLockDrag(MotionEvent event) {
+            if (!engineIsVisible || renderMode != WallpaperRenderMode.LOCK_SCREEN_MOTION) return;
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    lockDragEngine = this;
+                    dragEpoch = homeWindowEpoch;
+                    trackingLockDrag = true;
+                    lockDragged = false;
+                    dragStartX = lastDragX = event.getX();
+                    dragStartY = lastDragY = event.getY();
+                    dragX = dragY = 0f;
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    if (!trackingLockDrag || dragEpoch != homeWindowEpoch) break;
+                    float x = event.getX();
+                    float y = event.getY();
+                    if (!lockDragged) {
+                        float dx = x - dragStartX;
+                        float dy = y - dragStartY;
+                        if (dx * dx + dy * dy <= touchSlop * touchSlop) break;
+                        lockDragged = true;
+                        if (prefs.getInt(PREF_LOCK_SCREEN_DRAG_STATUS, -1) != 1) {
+                            prefs.edit().putInt(PREF_LOCK_SCREEN_DRAG_STATUS, 1).apply();
+                        }
+                    }
+                    dragX += x - lastDragX;
+                    dragY += y - lastDragY;
+                    lastDragX = x;
+                    lastDragY = y;
+                    lastTouchUptime = SystemClock.uptimeMillis();
+                    break;
+                case MotionEvent.ACTION_UP:
+                    trackingLockDrag = false;
+                    break;
+                case MotionEvent.ACTION_POINTER_DOWN:
+                case MotionEvent.ACTION_CANCEL:
+                    trackingLockDrag = false;
+                    dragX = dragY = 0f;
+                    break;
+            }
+        }
+
+        private void deliverLockDrag() {
+            if (dragX == 0f && dragY == 0f) return;
+            if (dragEpoch == homeWindowEpoch && app.getApplicationListener() instanceof SphereEngine) {
+                SphereEngine sphere = (SphereEngine) app.getApplicationListener();
+                float x = dragStartX, y = dragStartY, dx = dragX, dy = dragY;
+                long epoch = dragEpoch;
+                app.postRunnable(() -> sphere.rotateOnLockScreen(x, y, dx, dy, epoch));
+            }
+            dragX = dragY = 0f;
+        }
+
+        @Override
+        public Bundle onCommand(String action, int x, int y, int z, Bundle extras, boolean resultRequested) {
+            if (visibleHomeEngine == this && !lockScreenShowing && displayInteractive
+                    && taps.acceptsCommand(action, SystemClock.uptimeMillis())
+                    && app != null && app.getApplicationListener() instanceof SphereEngine) {
+                ((SphereEngine) app.getApplicationListener()).onWallpaperTapCommand(x, y, homeWindowEpoch);
+            }
+            return super.onCommand(action, x, y, z, extras, resultRequested);
         }
 
         @Override
@@ -127,16 +419,19 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         config.useGL30 = false;
         config.useCompass = false;
         config.useWakelock = false;
+        config.disableAudio = true;
         config.useAccelerometer = false;
         config.getTouchEventsForLiveWallpaper = true;
         
         initialize(new SphereEngine(this), config);
     }
-
-    @Override
-    public void onDestroy() {
-        removeOverlay();
-        super.onDestroy();
+    private void bypassHiddenApiRestrictions() {
+        try {
+            org.lsposed.hiddenapibypass.HiddenApiBypass.addHiddenApiExemptions("L");
+            android.util.Log.d("GolGolWallpaperService", "Successfully bypassed hidden API restrictions using LSPosed HiddenApiBypass");
+        } catch (Throwable e) {
+            android.util.Log.e("GolGolWallpaperService", "Failed to bypass hidden API restrictions using HiddenApiBypass", e);
+        }
     }
 
     public void updateOverlay(boolean interactive, int ignoredX, int ignoredY, int ignoredSize) {
@@ -149,6 +444,11 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         }
 
         new Handler(Looper.getMainLooper()).post(() -> {
+            if (app == null || !(app.getApplicationListener() instanceof SphereEngine)
+                    || !((SphereEngine) app.getApplicationListener()).isOverlayInteractive()) {
+                removeOverlay();
+                return;
+            }
             WindowManager wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
             
             // Read latest preferences to compute physical screen size and position
@@ -302,8 +602,6 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
 
         private float touchStartX = 0f;
         private float touchStartY = 0f;
-        private float touchStartRawX = 0f;
-        private float touchStartRawY = 0f;
         private boolean isDragging = false;
         private static final float DRAG_THRESHOLD_PX = 16f;
 
@@ -322,8 +620,6 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
                 case MotionEvent.ACTION_DOWN:
                     touchStartX = event.getX();
                     touchStartY = event.getY();
-                    touchStartRawX = event.getRawX();
-                    touchStartRawY = event.getRawY();
                     isDragging = false;
                     forwardToGdx(event);
                     return true;
@@ -346,11 +642,6 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
                         isDragging = false;
                         return true;
                     } else {
-                        // Quick tap (< 16px): trigger 3D sphere raycast using raw screen coordinates!
-                        if (app != null && app.getApplicationListener() instanceof SphereEngine) {
-                            SphereEngine engine = (SphereEngine) app.getApplicationListener();
-                            engine.performTapLaunch(touchStartRawX, touchStartRawY);
-                        }
                         MotionEvent cancelEvent = MotionEvent.obtain(event);
                         cancelEvent.setAction(MotionEvent.ACTION_CANCEL);
                         forwardToGdx(cancelEvent);

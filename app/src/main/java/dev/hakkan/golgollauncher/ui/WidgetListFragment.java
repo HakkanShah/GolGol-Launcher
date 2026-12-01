@@ -4,7 +4,6 @@ import android.appwidget.AppWidgetManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.graphics.Color;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -15,10 +14,12 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.preference.PreferenceManager;
-import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.android.material.floatingactionbutton.FloatingActionButton;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.color.MaterialColors;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -75,23 +76,25 @@ public class WidgetListFragment extends Fragment {
 
         recyclerView = root.findViewById(R.id.widget_list);
         emptyView    = root.findViewById(R.id.empty_view);
-        com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton fab = root.findViewById(R.id.fab_add);
+        MaterialButton fab = root.findViewById(R.id.fab_add);
 
-        recyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
+        recyclerView.setLayoutManager(new GridLayoutManager(requireContext(),
+                Math.max(2, getResources().getConfiguration().screenWidthDp / 180)));
 
         adapter = new WidgetAdapter();
         recyclerView.setAdapter(adapter);
 
         fab.setOnClickListener(v -> navigateToEdit(null));
+        root.findViewById(R.id.create_first_collection).setOnClickListener(v -> navigateToEdit(null));
     }
 
     @Override
     public void onResume() {
         super.onResume();
         if (targetAppWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            requireActivity().setTitle("Select Widget");
+            requireActivity().setTitle(R.string.collection_choose);
         } else {
-            requireActivity().setTitle(R.string.title_widgets);
+            requireActivity().setTitle(R.string.app_name);
         }
         reloadWidgets();
     }
@@ -103,6 +106,7 @@ public class WidgetListFragment extends Fragment {
 
         adapter.setWidgets(widgets);
 
+        requireView().findViewById(R.id.fab_add).setVisibility(widgets.isEmpty() ? View.GONE : View.VISIBLE);
         if (widgets.isEmpty()) {
             recyclerView.setVisibility(View.GONE);
             emptyView.setVisibility(View.VISIBLE);
@@ -182,55 +186,23 @@ public class WidgetListFragment extends Fragment {
         public void onBindViewHolder(@NonNull VH holder, int position) {
             WidgetStore.Widget widget = items.get(position);
 
-            android.content.SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(requireContext());
-            boolean hideLogo = prefs.getBoolean("pref_widget_hide_logo_" + widget.name, false);
-            boolean isTransparent = prefs.getBoolean("pref_widget_transparent_" + widget.name, false);
-            boolean useThemeColor = prefs.getBoolean("pref_widget_use_theme_color_" + widget.name, true);
-
-            if (hideLogo) {
-                // Logo hidden — hide everything, show transparent frame
-                holder.planetIcon.setVisibility(View.GONE);
-                holder.ringIcon.setVisibility(View.GONE);
-                holder.customLogo.setVisibility(View.GONE);
-                holder.iconFrame.setBackground(null);
-            } else if (dev.hakkan.golgollauncher.WidgetLogoStore.exists(requireContext(), widget.name)) {
-                // Custom logo — hide planet+ring, show logo
-                holder.planetIcon.setVisibility(View.GONE);
-                holder.ringIcon.setVisibility(View.GONE);
-                holder.customLogo.setVisibility(View.VISIBLE);
-                android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeFile(
-                        dev.hakkan.golgollauncher.WidgetLogoStore.file(requireContext(), widget.name).getAbsolutePath());
-                if (bitmap != null) {
-                    holder.customLogo.setImageBitmap(bitmap);
-                }
-                if (isTransparent) {
-                    holder.iconFrame.setBackground(null);
-                } else {
-                    holder.iconFrame.setBackgroundResource(R.drawable.rounded_bg_solid);
-                }
-            } else {
-                // Default logo — show planet + color-tinted ring
-                holder.planetIcon.setVisibility(View.VISIBLE);
-                holder.ringIcon.setVisibility(View.VISIBLE);
-                holder.customLogo.setVisibility(View.GONE);
-
-                // Apply ring color (same logic as SphereWidgetProvider)
-                try {
-                    if (useThemeColor) {
-                        holder.ringIcon.setColorFilter(requireContext().getColor(R.color.widget_theme_color));
-                    } else {
-                        holder.ringIcon.setColorFilter(Color.parseColor(widget.color));
-                    }
-                } catch (Exception e) {
-                    holder.ringIcon.setColorFilter(Color.WHITE);
-                }
-
-                if (isTransparent) {
-                    holder.iconFrame.setBackground(null);
-                } else {
-                    holder.iconFrame.setBackgroundResource(R.drawable.rounded_bg_solid);
-                }
-            }
+            int[] surfaces = {
+                    com.google.android.material.R.attr.colorPrimaryContainer,
+                    com.google.android.material.R.attr.colorSecondaryContainer,
+                    com.google.android.material.R.attr.colorTertiaryContainer
+            };
+            int[] labels = {
+                    com.google.android.material.R.attr.colorOnPrimaryContainer,
+                    com.google.android.material.R.attr.colorOnSecondaryContainer,
+                    com.google.android.material.R.attr.colorOnTertiaryContainer
+            };
+            int palette = Math.floorMod(widget.name.hashCode(), surfaces.length);
+            ((MaterialCardView) holder.itemView).setCardBackgroundColor(
+                    MaterialColors.getColor(holder.itemView, surfaces[palette]));
+            int labelColor = MaterialColors.getColor(holder.itemView, labels[palette]);
+            holder.name.setTextColor(labelColor);
+            holder.count.setTextColor(labelColor);
+            CollectionIcons.populate(holder.icons, widget.packages, 4, false);
 
             holder.name.setText(widget.name);
             holder.count.setText(getString(R.string.group_member_count,
@@ -240,11 +212,11 @@ public class WidgetListFragment extends Fragment {
                 if (targetAppWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                     new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
                             .setTitle(widget.name)
-                            .setMessage("Place this widget on your home screen?")
+                            .setMessage("Place this collection on your home screen?")
                             .setPositiveButton("Select", (dialog, which) -> {
                                 selectWidgetForPlacement(widget.name);
                             })
-                            .setNeutralButton("Customize", (dialog, which) -> {
+                            .setNeutralButton("Edit collection", (dialog, which) -> {
                                 navigateToEdit(widget.name);
                             })
                             .setNegativeButton(R.string.btn_cancel, null)
@@ -253,7 +225,23 @@ public class WidgetListFragment extends Fragment {
                     navigateToEdit(widget.name);
                 }
             });
-            holder.btnDelete.setOnClickListener(v -> confirmDelete(widget.name));
+            holder.menu.setVisibility(targetAppWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID
+                    ? View.VISIBLE : View.GONE);
+            holder.menu.setOnClickListener(v -> {
+                androidx.appcompat.widget.PopupMenu menu =
+                        new androidx.appcompat.widget.PopupMenu(requireContext(), v);
+                menu.getMenu().add(R.string.collection_edit)
+                        .setOnMenuItemClickListener(item -> {
+                            navigateToEdit(widget.name);
+                            return true;
+                        });
+                menu.getMenu().add(R.string.btn_delete_widget)
+                        .setOnMenuItemClickListener(item -> {
+                            confirmDelete(widget.name);
+                            return true;
+                        });
+                menu.show();
+            });
         }
 
         @Override
@@ -262,25 +250,17 @@ public class WidgetListFragment extends Fragment {
         }
 
         final class VH extends RecyclerView.ViewHolder {
-            final View     colorDot;
-            final View     iconFrame;
-            final android.widget.ImageView planetIcon;
-            final android.widget.ImageView ringIcon;
-            final android.widget.ImageView customLogo;
+            final android.widget.GridLayout icons;
             final TextView name;
             final TextView count;
-            final android.widget.ImageView btnDelete;
+            final View menu;
 
             VH(@NonNull View itemView) {
                 super(itemView);
-                colorDot  = itemView.findViewById(R.id.widget_color_dot);
-                iconFrame = itemView.findViewById(R.id.widget_icon_frame);
-                planetIcon = itemView.findViewById(R.id.widget_icon_planet);
-                ringIcon  = itemView.findViewById(R.id.widget_icon_ring);
-                customLogo = itemView.findViewById(R.id.widget_custom_logo);
-                name      = itemView.findViewById(R.id.widget_name);
-                count     = itemView.findViewById(R.id.widget_count);
-                btnDelete = itemView.findViewById(R.id.btn_delete_widget);
+                icons = itemView.findViewById(R.id.collection_icons);
+                name = itemView.findViewById(R.id.widget_name);
+                count = itemView.findViewById(R.id.widget_count);
+                menu = itemView.findViewById(R.id.collection_menu);
             }
         }
     }

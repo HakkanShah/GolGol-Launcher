@@ -1,9 +1,7 @@
 name: Release
 
 on:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
 
 jobs:
   release:
@@ -70,14 +68,18 @@ jobs:
 
       - name: Rename APK to match F-Droid Binaries URL pattern
         if: steps.tag_check.outputs.EXISTS == 'false'
-        run: cp app/build/outputs/apk/release/app-release.apk GolGolLauncher-${{ steps.version.outputs.VERSION_NAME }}.apk
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk GolGolLauncher-${{ steps.version.outputs.VERSION_NAME }}.apk
+          cp app/build/outputs/apk/release/app-release.apk GolGol-Launcher.apk
 
       - name: Create GitHub Release and upload APK
         if: steps.tag_check.outputs.EXISTS == 'false'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: "v${{ steps.version.outputs.VERSION_NAME }}"
-          files: GolGolLauncher-${{ steps.version.outputs.VERSION_NAME }}.apk
+          files: |
+            GolGolLauncher-${{ steps.version.outputs.VERSION_NAME }}.apk
+            GolGol-Launcher.apk
           fail_on_unmatched_files: true
 
       - name: Remove keystore

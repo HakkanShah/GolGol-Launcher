@@ -1,94 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:layout_marginBottom="12dp"
-    app:cardBackgroundColor="?attr/colorSurfaceVariant"
-    app:cardCornerRadius="16dp"
-    app:cardElevation="0dp"
-    android:clickable="true"
-    android:focusable="true">
-
-    <LinearLayout
-         android:layout_width="match_parent"
-         android:layout_height="wrap_content"
-         android:orientation="horizontal"
-         android:gravity="center_vertical"
-         android:padding="16dp">
-
-        <FrameLayout
-            android:id="@+id/widget_icon_frame"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="@drawable/rounded_bg_solid">
-
-            <!-- Color dot behind planet (used for background tint) -->
-            <View
-                android:id="@+id/widget_color_dot"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:visibility="gone" />
-
-            <!-- Layer 1: White Planet -->
-            <ImageView
-                android:id="@+id/widget_icon_planet"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:padding="8dp"
-                android:src="@drawable/ic_widget_planet" />
-
-            <!-- Layer 2: Colored Ring (same as home screen widget) -->
-            <ImageView
-                android:id="@+id/widget_icon_ring"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:padding="8dp"
-                android:src="@drawable/ic_widget_ring" />
-
-            <!-- Layer 3: Custom Logo (replaces planet+ring) -->
-            <ImageView
-                android:id="@+id/widget_custom_logo"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:scaleType="centerCrop"
-                android:visibility="gone" />
-        </FrameLayout>
-
-        <LinearLayout
-            android:layout_width="0dp"
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_margin="5dp" android:clickable="true" android:focusable="true" app:cardCornerRadius="20dp" app:cardElevation="0dp" app:strokeWidth="0dp">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="14dp">
+        <GridLayout
+            android:layout_width="wrap_content"
+            android:layout_height="106dp"
+            android:id="@+id/collection_icons"
+            android:columnCount="2"
+            android:rowCount="2"
+            android:importantForAccessibility="noHideDescendants" />
+        <TextView
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginStart="16dp"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/widget_name"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Widget Name"
-                android:textAppearance="?attr/textAppearanceTitleMedium"
-                android:textColor="?android:attr/textColorPrimary" />
-
-            <TextView
-                android:id="@+id/widget_count"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="0 apps"
-                android:textAppearance="?attr/textAppearanceBody2"
-                android:textColor="?android:attr/textColorSecondary" />
-        </LinearLayout>
-
-        <ImageView
-            android:id="@+id/btn_delete_widget"
+            android:id="@+id/widget_name"
+            android:textAppearance="?attr/textAppearanceTitleMedium"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textColor="?attr/colorOnSecondaryContainer" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:id="@+id/widget_count"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorOnSecondaryContainer" />
+    </LinearLayout>
+        <ImageButton
+            android:id="@+id/collection_menu"
             android:layout_width="48dp"
             android:layout_height="48dp"
-            android:padding="12dp"
+            android:layout_gravity="top|end"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@android:drawable/ic_menu_delete"
-            app:tint="#E53935"
-            android:contentDescription="@string/btn_delete_widget" />
-
-    </LinearLayout>
-
+            android:contentDescription="@string/collection_actions"
+            android:padding="12dp"
+            android:src="@drawable/ic_collection_menu"
+            app:tint="?attr/colorOnSurface" />
+    </FrameLayout>
 </com.google.android.material.card.MaterialCardView>

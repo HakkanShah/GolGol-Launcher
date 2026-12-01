@@ -1,28 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.coordinatorlayout.widget.CoordinatorLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="?android:attr/colorBackground">
-
-    <com.google.android.material.appbar.AppBarLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="?android:attr/colorBackground"
-        app:elevation="0dp"
-        app:liftOnScroll="false"
-        android:fitsSystemWindows="true">
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="?android:attr/colorBackground">
+    <com.google.android.material.appbar.AppBarLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:background="?android:attr/colorBackground" app:elevation="0dp" app:liftOnScroll="false" android:fitsSystemWindows="true">
         <com.google.android.material.appbar.MaterialToolbar
             android:id="@+id/toolbar"
             android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
-            android:background="@android:color/transparent" />
+            android:layout_height="52dp"
+            android:background="@android:color/transparent"
+            app:titleTextAppearance="@style/TextAppearance.GolGol.ScreenTitle" />
     </com.google.android.material.appbar.AppBarLayout>
-
-    <FrameLayout
-        android:id="@+id/settings_container"
+    <androidx.fragment.app.FragmentContainerView
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        app:layout_behavior="@string/appbar_scrolling_view_behavior" />
-</androidx.coordinatorlayout.widget.CoordinatorLayout>
+        android:layout_height="0dp"
+        android:id="@+id/settings_container"
+        android:layout_weight="1" />
+    <com.google.android.material.bottomnavigation.BottomNavigationView
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/golgol_navigation_height"
+        android:id="@+id/primary_navigation"
+        android:saveEnabled="false"
+        android:background="?attr/colorSurface"
+        app:menu="@menu/primary_navigation"
+        app:labelVisibilityMode="labeled"
+        app:itemIconSize="20dp"
+        app:itemPaddingTop="4dp"
+        app:itemPaddingBottom="4dp"
+        app:itemTextAppearanceActive="@style/TextAppearance.GolGol.NavLabel"
+        app:itemTextAppearanceInactive="@style/TextAppearance.GolGol.NavLabel"
+        app:itemIconTint="@color/golgol_nav_tint"
+        app:itemTextColor="@color/golgol_nav_tint" />
+</LinearLayout>

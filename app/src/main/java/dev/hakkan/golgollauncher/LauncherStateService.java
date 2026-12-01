@@ -1,9 +1,13 @@
 package dev.hakkan.golgollauncher;
 
 import android.accessibilityservice.AccessibilityService;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.util.Log;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -18,81 +22,86 @@ public class LauncherStateService extends AccessibilityService {
         public static volatile long updatedNanos = 0;
         public static volatile int page = 0;
         public static volatile int pageCount = 0;
+        public static volatile boolean homeConfirmed = false;
         public static volatile boolean drawerOpen = false;
         public static volatile boolean systemUiVisible = false;
     }
 
-    public static void updateOverlayState(boolean interactive, int size) {}
+
+    private String homePackage;
 
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
+        ResolveInfo home = getPackageManager().resolveActivity(
+                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+                PackageManager.MATCH_DEFAULT_ONLY);
+        homePackage = home == null || home.activityInfo == null ? null : home.activityInfo.packageName;
         LauncherState.serviceConnected = true;
-        LauncherState.updatedNanos = System.nanoTime();
-        Log.d(TAG, "LauncherStateService connected successfully");
+        refreshHomeState();
+        Log.d(TAG, "Launcher state detection enabled");
     }
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event == null) return;
-
-        CharSequence packageNameSeq = event.getPackageName();
-        CharSequence classNameSeq = event.getClassName();
-        String packageName = packageNameSeq != null ? packageNameSeq.toString() : "";
-        String className = classNameSeq != null ? classNameSeq.toString() : "";
-
-        boolean isRecentsOrDrawer = false;
-        boolean isExternalApp = false;
-
-        String lowerPkg = packageName.toLowerCase();
-        String lowerCls = className.toLowerCase();
-
-        if (lowerCls.contains("recents") || lowerCls.contains("overview")
-                || lowerCls.contains("allapps") || lowerCls.contains("appspicker")
-                || lowerPkg.contains("systemui") || lowerCls.contains("taskswitcher")) {
-            isRecentsOrDrawer = true;
-        }
-
-        if (!packageName.isEmpty() && !lowerPkg.contains("launcher") && !lowerPkg.contains("home")
-                && !lowerPkg.contains("golgollauncher") && !lowerPkg.contains("systemui")) {
-            isExternalApp = true;
-        }
-
-        LauncherState.systemUiVisible = isExternalApp;
-        if (isRecentsOrDrawer) {
-            LauncherState.drawerOpen = true;
-        }
-        LauncherState.updatedNanos = System.nanoTime();
-
-        AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root != null) {
-            try {
-                boolean foundDrawerInTree = scanNodeTree(root);
-                if (foundDrawerInTree) {
-                    LauncherState.drawerOpen = true;
-                } else if (!isRecentsOrDrawer) {
-                    LauncherState.drawerOpen = false;
-                }
-            } catch (Exception e) {
-                // Ignore transient node traversal exceptions
-            } finally {
-                root.recycle();
-            }
+        refreshHomeState();
+        String eventClass = event.getClassName() == null ? "" : event.getClassName().toString();
+        if (WallpaperTapPolicy.isCover(eventClass)) {
+            publishHomeState(false, true, LauncherState.systemUiVisible);
         }
     }
 
-    private boolean scanNodeTree(AccessibilityNodeInfo node) {
-        if (node == null) return false;
-        boolean drawerFound = false;
-
-        String viewId = node.getViewIdResourceName();
-        if (viewId != null) {
-            String lowerId = viewId.toLowerCase();
-            if (lowerId.contains("apps_grid") || lowerId.contains("apps_picker")
-                    || lowerId.contains("apps_page_indicator") || lowerId.contains("search_box")
-                    || lowerId.contains("apps_content") || lowerId.contains("all_apps")) {
-                drawerFound = true;
+    private void refreshHomeState() {
+        boolean workspace = false;
+        boolean covered = false;
+        boolean outsideHome = true;
+        AccessibilityNodeInfo root = null;
+        try {
+            root = getRootInActiveWindow();
+            if (root != null && homePackage != null && homePackage.contentEquals(
+                    root.getPackageName() == null ? "" : root.getPackageName())) {
+                outsideHome = false;
+                for (AccessibilityWindowInfo window : getWindows()) {
+                    try {
+                        if (window.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD
+                                || (window.getType() == AccessibilityWindowInfo.TYPE_SYSTEM
+                                && (window.isActive() || window.isFocused()))) {
+                            covered = true;
+                        }
+                    } finally {
+                        window.recycle();
+                    }
+                }
+                int result = scanNodeTree(root);
+                workspace = (result & 1) != 0;
+                covered |= (result & 2) != 0;
             }
+        } catch (RuntimeException ignored) {
+            outsideHome = true;
+        } finally {
+            if (root != null) root.recycle();
+            publishHomeState(workspace && !outsideHome && !covered, covered, outsideHome);
+        }
+    }
+
+    private static void publishHomeState(boolean confirmed, boolean covered, boolean outsideHome) {
+        if (!confirmed) LauncherState.homeConfirmed = false;
+        LauncherState.systemUiVisible = outsideHome;
+        LauncherState.drawerOpen = covered;
+        if (confirmed) LauncherState.homeConfirmed = true;
+        LauncherState.updatedNanos = System.nanoTime();
+    }
+
+    private int scanNodeTree(AccessibilityNodeInfo node) {
+        if (!node.isVisibleToUser()) return 0;
+        String viewId = node.getViewIdResourceName();
+        CharSequence className = node.getClassName();
+        String identifier = viewId == null ? "" : viewId.substring(viewId.lastIndexOf('/') + 1);
+        int flags = WallpaperTapPolicy.isWorkspace(identifier) ? 1 : 0;
+        if ((node.isEditable() && node.isFocused()) || WallpaperTapPolicy.isCover(identifier)
+                || WallpaperTapPolicy.isCover(className == null ? "" : className.toString())) {
+            flags |= 2;
         }
 
         CharSequence descSeq = node.getContentDescription();
@@ -106,6 +115,7 @@ public class LauncherStateService extends AccessibilityService {
                     int p = Integer.parseInt(pageGroup);
                     int c = Integer.parseInt(countGroup);
                     if (p >= 1) {
+                        flags |= 1;
                         LauncherState.page = p;
                         LauncherState.pageCount = c;
                         LauncherState.updatedNanos = System.nanoTime();
@@ -118,22 +128,24 @@ public class LauncherStateService extends AccessibilityService {
         for (int i = 0; i < childCount; i++) {
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
-                if (scanNodeTree(child)) {
-                    drawerFound = true;
+                try {
+                    flags |= scanNodeTree(child);
+                } finally {
+                    child.recycle();
                 }
-                child.recycle();
             }
         }
-        return drawerFound;
+        return flags;
     }
 
     @Override
     public void onInterrupt() {
-        LauncherState.serviceConnected = false;
+        publishHomeState(false, false, true);
     }
 
     @Override
     public boolean onUnbind(android.content.Intent intent) {
+        publishHomeState(false, false, false);
         LauncherState.serviceConnected = false;
         return super.onUnbind(intent);
     }

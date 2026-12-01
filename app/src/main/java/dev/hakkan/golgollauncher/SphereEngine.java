@@ -125,51 +125,9 @@ import java.util.TreeSet;
  *   launcher's swipe-up / swipe-left one-finger gesture claims.
  * - 3D ray picking via Camera.getPickRay() + Intersector for app selection
  *
- * ─── Command-Gated Launching vs Direct-Tap Fallback ─────────────────────────
- *
- * AOSP-style launchers (Pixel Launcher, etc.) send an {@code android.wallpaper.tap}
- * command for every tap on empty workspace.  Apps launch ONLY via
- * {@link #onWallpaperTapCommand} on those launchers — the GestureDetector tap()
- * path is silenced on the home screen.  This is the safest path because the command
- * is emitted exclusively for taps on empty workspace; taps consumed by the app
- * drawer, icon grid, widgets, or search bar never produce it.
- *
- * Samsung One UI's launcher NEVER sends {@code android.wallpaper.tap} commands on
- * the home screen.  The field {@link #launcherSendsCommands} starts {@code false};
- * the first command received in {@link #onWallpaperTapCommand} from a REAL home
- * engine (not preview) flips it {@code true} permanently for the session.  When
- * the flag stays {@code false} (no command ever arrived from home), the GestureDetector
- * tap() path activates as a direct-tap fallback so that Samsung users can launch apps.
- *
- * On One UI, the launcher signals "leaving the plain home screen" (drawer/recents/
- * edit mode) by zooming the wallpaper out via {@code onZoomChanged} (API 30).  The
- * {@link #wallpaperZoom} field tracks this zoom level; the direct-tap path suppresses
- * launching when {@code wallpaperZoom > 0.4f} to guard against accidental launches
- * while the app drawer or recents overlay is open.
- *
- * ─── One UI Preview Bug: tap commands on every finger-up ─────────────────────
- *
- * Samsung One UI's wallpaper-PREVIEW screen DOES send {@code android.wallpaper.tap}
- * commands — and fires them on every finger-up, including releases of rotation drags.
- * This caused two separate bugs:
- *
- * 1. "Moving sphere in preview opens app when I release my finger" — the command
- *    fired at the end of every drag in preview mode.
- * 2. "Clicking not working on home, but works in preview" — if {@link #onWallpaperTapCommand}
- *    were allowed to set {@link #launcherSendsCommands} during preview, the SHARED
- *    engine would believe the launcher supports commands and suppress direct taps on
- *    the home screen, where One UI home NEVER sends them.
- *
- * Fix: {@link #onWallpaperTapCommand} ignores commands entirely when
- * {@link #isPreviewMode} is {@code true}.  Preview launching works through the
- * GestureDetector tap() path, which correctly distinguishes taps from drag releases.
- * Only home-screen commands (non-preview) are valid proof that the launcher supports
- * the command protocol.
- *
- * In the wallpaper-picker preview there is no launcher, so no commands arrive and
- * {@link #launcherSendsCommands} stays {@code false}.  The GestureDetector path
- * therefore also fires in preview mode ({@link #isPreviewMode}), which is exactly
- * the right behavior for testing tap-to-launch without going to the home screen.
+ * Wallpaper app launches require a workspace tap command from the current
+ * home wallpaper host. Raw wallpaper input rotates the sphere. Standalone
+ * mode owns its activity window and can launch from direct taps.
  */
 public class SphereEngine implements ApplicationListener, AndroidWallpaperListener {
 
@@ -189,7 +147,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
     private final boolean activityMode;
     public boolean applyPositionAndScale = false;
     private boolean touchStartedOutsideSphere = false;
-    private boolean permanentSphereEnabled = false;
+    private volatile boolean permanentSphereEnabled = false;
 
     // ─── Camera & Rendering ─────────────────────────────────────────────
     private PerspectiveCamera camera;
@@ -382,10 +340,12 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
     private float currentXOffset = 0f;     // 0.0–1.0 from onOffsetsChanged
     private float xOffsetStep = 0f;        // Fraction per page
     private int activePage = 0;            // User-configured target page
-    private float pageVisibility = 1f;     // 0.0 (hidden) → 1.0 (full render)
+    private boolean lastOverlayInteractive;
+    private int lastOverlaySize;
+    private long lastOverlayEpoch = -1;
+    private volatile float pageVisibility = 1f;     // 0.0 (hidden) → 1.0 (full render)
     private boolean fanOutPending = false;
-    private boolean lastOverlayInteractive = false;
-    private int lastOverlaySize = 0;
+    private boolean finishRequested;
 
     /**
      * Whether the launcher has ever reported a valid xOffsetStep > 0 at any
@@ -485,6 +445,8 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
 
     // ─── Visibility ─────────────────────────────────────────────────────
     private boolean isVisible = true;
+    private boolean wasShowingLockScreen;
+    private long lastLockFrameNanos;
 
     /**
      * Whether the wallpaper is currently shown in the wallpaper-picker preview
@@ -497,7 +459,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
      *
      * Default: false (assume home screen until told otherwise).
      */
-    private boolean isPreviewMode = false;
+    private volatile boolean isPreviewMode = false;
 
     /**
      * Timestamp of the last successful app launch (from {@link System#currentTimeMillis()}).
@@ -541,6 +503,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
      * actual startActivity can fire at the end of the animation.
      */
     private String pendingLaunchPkg = null;
+    private long pendingWindowEpoch;
 
     /**
      * Return animation factor [0, 1]. Driven from 0 → 1 over 0.3 s when the
@@ -553,7 +516,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
      * Reset to 1 in applyConfig() and previewStateChange() so it can never
      * wedge at 0 due to interrupted animations.
      */
-    private float returnAnim = 1f;
+    private volatile float returnAnim = 1f;
 
     /** Duration in seconds for the return animation (sphere fading back in). */
     private static final float RETURN_ANIM_DURATION = 0.3f;
@@ -578,28 +541,6 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
      */
     private float returnAlphaFactor = 1f;
 
-    /**
-     * Whether the current launcher has ever sent an {@code android.wallpaper.tap}
-     * command to this session.  Starts {@code false} (unknown / Samsung-assumed).
-     *
-     * <p>OEM split: AOSP launchers (Pixel Launcher, AOSP Launcher3, etc.) send the
-     * {@code android.wallpaper.tap} command for every tap on empty workspace.
-     * Samsung One UI's launcher NEVER sends this command — raw touch events reach
-     * the wallpaper but the command protocol is absent.
-     *
-     * <p>Set {@code true} permanently in {@link #onWallpaperTapCommand} the moment
-     * the first command arrives (proving this launcher supports the protocol).
-     * Once {@code true} it stays {@code true} for the session — the launcher
-     * identity does not change at runtime.
-     *
-     * <p>When {@code false} (no command ever received), {@link #tap} uses a
-     * direct-tap fallback to launch apps, guarded by {@link #wallpaperZoom}.
-     *
-     * <p>Declared {@code volatile} because it is written on the main thread
-     * (in {@link #onWallpaperTapCommand}, which is called from
-     * {@code GolGolWallpaperEngine.onCommand}) and read on the GL thread (in {@link #tap}).
-     */
-    private volatile boolean launcherSendsCommands = false;
 
     /**
      * Current wallpaper zoom level as reported by
@@ -786,6 +727,9 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
      * to stop reacting to settings changes without any warning or exception.
      * Holding the reference here prevents that.
      */
+    private final android.os.Handler configHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable pendingConfigUpdate;
+    private volatile boolean disposed;
     private SharedPreferences.OnSharedPreferenceChangeListener prefListener;
 
     /**
@@ -905,9 +849,18 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
         // We keep a strong reference in the field (prefListener) to prevent
         // the WeakHashMap inside SharedPreferences from GC-ing the listener.
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        com.badlogic.gdx.Application renderer = Gdx.app;
+        pendingConfigUpdate = () -> {
+            if (disposed) return;
+            renderer.postRunnable(() -> {
+                if (!disposed) applyConfig();
+            });
+            renderer.getGraphics().requestRendering();
+        };
         prefListener = (p, key) -> {
             if (key != null && (RELEVANT_KEYS.contains(key) || (pinnedGroupName != null && key.endsWith("_" + pinnedGroupName)))) {
-                Gdx.app.postRunnable(this::applyConfig);
+                configHandler.removeCallbacks(pendingConfigUpdate);
+                configHandler.postDelayed(pendingConfigUpdate, 120);
             }
         };
         prefs.registerOnSharedPreferenceChangeListener(prefListener);
@@ -1960,6 +1913,26 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
      * intercepts both touchCancelled and touchDown so the outer pinchActive
      * flag is always consistent with the actual touch state.
      */
+    private boolean isLockScreenShowing() {
+        return !isPreviewMode && context instanceof GolGolWallpaperService
+                && ((GolGolWallpaperService) context).isLockScreenShowing();
+    }
+
+    void rotateOnLockScreen(float x, float y, float dx, float dy, long epoch) {
+        if (!isLockScreenShowing() || shouldIgnoreInput() || camera == null) return;
+        GolGolWallpaperService wallpaper = (GolGolWallpaperService) context;
+        if (wallpaper.getHomeWindowEpoch() != epoch) return;
+        float height = camera.viewportHeight;
+        if (y < height * EDGE_EXCLUSION_FRACTION || y > height * (1f - EDGE_EXCLUSION_FRACTION)) return;
+        if (!Intersector.intersectRaySphere(camera.getPickRay(x, y), Vector3.Zero, sphereRadius, tmpVec)) return;
+        tmpQuat.setFromAxis(Vector3.Y, dx * ROTATION_SENSITIVITY);
+        sphereRotation.mulLeft(tmpQuat);
+        tmpQuat.setFromAxis(Vector3.X, dy * ROTATION_SENSITIVITY);
+        sphereRotation.mulLeft(tmpQuat).nor();
+        idleTimer = 0f;
+        idleBlend = 0f;
+    }
+
     private boolean shouldIgnoreInput() {
         if (activityMode) {
             return false;
@@ -1967,6 +1940,13 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
         if (isPreviewMode) {
             return false;
         }
+        if (isLockScreenShowing()) {
+            GolGolWallpaperService wallpaper = (GolGolWallpaperService) context;
+            return !permanentSphereEnabled || !wallpaper.isDisplayInteractive()
+                    || !wallpaper.isLockMotionEnabled();
+        }
+        if (context instanceof GolGolWallpaperService
+                && ((GolGolWallpaperService) context).usesPopupOnHomeScreen()) return true;
         // If an app activity is active, ignore wallpaper touches
         if (GolGolWallpaperService.isActivityActive) {
             return true;
@@ -1980,7 +1960,8 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
             return true;
         }
         // If accessibility service reports drawer is open
-        if (isA11yDrawerOpenFresh()) {
+        if (isA11yDrawerOpenFresh() || (LauncherStateService.LauncherState.serviceConnected
+                && LauncherStateService.LauncherState.systemUiVisible)) {
             return true;
         }
         return false;
@@ -1994,31 +1975,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
         //   touchDown(int screenX, int screenY, int pointer, int button)
         GestureDetector gestureDetector = new GestureDetector(new GestureDetector.GestureAdapter() {
 
-            /**
-             * ─── TAP → App Launch ────────────────────────────────────────
-             *
-             * Two launch paths exist depending on whether the launcher sends
-             * {@code android.wallpaper.tap} commands:
-             *
-             * <p><b>Command path (AOSP launchers, Pixel Launcher):</b>
-             * {@link #launcherSendsCommands} is {@code true}.  This GestureDetector
-             * tap() is a no-op on the home screen — launching happens exclusively in
-             * {@link #onWallpaperTapCommand}, which is called only for taps on empty
-             * workspace (not drawer, icon grid, widgets, or search bar).
-             *
-             * <p><b>Direct-tap fallback (Samsung One UI, preview mode):</b>
-             * {@link #launcherSendsCommands} is {@code false} (no command ever
-             * received this session) OR {@link #isPreviewMode} is {@code true}.
-             * The raycast+launch runs directly from GestureDetector.  The
-             * {@link #wallpaperZoom} guard suppresses launching when the zoom
-             * exceeds 0.4 — One UI zooms the wallpaper when the user opens the
-             * app drawer or recents, so this acts as a drawer signal.
-             *
-             * <p>The 500 ms debounce in {@link #raycastAndLaunch} prevents
-             * double-fires on AOSP launchers during the first-ever tap, when a
-             * command and a direct tap could theoretically both fire before
-             * {@link #launcherSendsCommands} is set.
-             */
+            /** Direct taps can launch apps only inside the standalone sphere activity. */
             @Override
             public boolean tap(float x, float y, int count, int button) {
                 if (shouldIgnoreInput()) return false;
@@ -2030,67 +1987,14 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
                         return true;
                     }
                     
-                    int screenW = Gdx.graphics.getWidth();
-                    int screenH = Gdx.graphics.getHeight();
-                    
-                    SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
-                    String scaleKey = pinnedGroupName != null ? "pref_sphere_scale_" + pinnedGroupName : "pref_sphere_scale";
-                    String posKey = pinnedGroupName != null ? "pref_sphere_position_" + pinnedGroupName : "pref_sphere_position";
-                    String xKey = pinnedGroupName != null ? "pref_sphere_x_" + pinnedGroupName : "pref_sphere_x";
-                    String yKey = pinnedGroupName != null ? "pref_sphere_y_" + pinnedGroupName : "pref_sphere_y";
-
-                    float scale = prefs.getFloat(scaleKey, 1.0f);
-                    String posType = prefs.getString(posKey, "center");
-                    
-                    float sphereX = (screenW - (screenW * scale)) / 2f;
-                    float sphereY = (screenH - (screenW * scale)) / 2f;
-                    
-                    if ("top".equals(posType)) {
-                        sphereY = 100;
-                    } else if ("bottom".equals(posType)) {
-                        sphereY = screenH - (screenW * scale) - 100;
-                    } else if ("custom".equals(posType)) {
-                        sphereX = prefs.getFloat(xKey, sphereX);
-                        sphereY = prefs.getFloat(yKey, sphereY);
-                    }
-                    
-                    float centerX = sphereX + (screenW * scale) / 2f;
-                    float centerY = sphereY + (screenW * scale) / 2f;
-                    
-                    int radiusPref = prefs.getInt("pref_sphere_radius", 50);
-                    int iconPref = prefs.getInt("pref_icon_size", 50);
-                    if (pinnedGroupName != null) {
-                        iconPref = prefs.getInt("pref_icon_size_" + pinnedGroupName, iconPref);
-                    }
-                    float worldRadius = 3.0f + 5.0f * (radiusPref / 100f);
-                    float worldIconSize = 0.6f + 1.4f * (iconPref / 100f);
-                    float effRadius = worldRadius + worldIconSize * 0.75f;
-                    float visualRadius = (effRadius * (screenW / 16f)) * scale;
-
-                    float dist = com.badlogic.gdx.math.Vector2.dst(x, y, centerX, centerY);
-                    if (dist > visualRadius) {
+                    if (camera != null && !Intersector.intersectRaySphere(camera.getPickRay(x, y),
+                            Vector3.Zero, sphereRadius + iconSize * .75f, tmpVec)) {
                         fanOutAndFinish();
                     }
                     return true;
                 }
 
-                // ─── Command path: launcher handles launch gating ──────────
-                // If the launcher sends commands, only onWallpaperTapCommand
-                // should launch apps (drawer-safe gating). Stay silent here.
-                if (!isPreviewMode && launcherSendsCommands) return false;
-
-                // ─── Direct-tap fallback (Samsung One UI or preview) ──────
-                // Drawer guard #1 (accessibility service): On One UI, taps on
-                // the blurred sphere behind the open app drawer still reach the
-                // wallpaper because One UI never sends android.wallpaper.tap
-                // commands — the zoom-based guard below is the only native
-                // signal, but the service gives a more reliable drawer flag.
-                // Suppress launching when the drawer is freshly detected open.
-                if (!isPreviewMode && isA11yDrawerOpenFresh()) return false;
-                if (!isPreviewMode && wallpaperZoom > 0.05f) return false;
-                if (!isOverlayInteractive()) return false;
-
-                return raycastAndLaunch(x, y);
+                return false;
             }
 
             /**
@@ -2156,7 +2060,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
                 // disrupted; only the actual sphere rotation is suppressed here.
                 // (Page inference already filters zoom >= 0.2f in commitPageSwipe,
                 // so the thresholds are compatible and non-conflicting.)
-                if (wallpaperZoom > ZOOM_CLAIM_THRESHOLD) {
+                if (!isLockScreenShowing() && wallpaperZoom > ZOOM_CLAIM_THRESHOLD) {
                     // Launcher owns this gesture — sphere does not rotate.
                     // Also zero fling momentum so a release cannot spin the sphere.
                     angularVelocity.setZero();
@@ -2554,7 +2458,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
      */
     private void commitPageSwipe(float velocityX, float velocityY) {
         // Skip inference in preview: sphere always fully visible there.
-        if (isPreviewMode) return;
+        if (isPreviewMode || isLockScreenShowing()) return;
         // Skip inference in activity mode: no launcher pages exist.
         if (activityMode) return;
 
@@ -2626,7 +2530,36 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
         // ─── Skip rendering when not visible (major battery savings) ────
         if (!isVisible) return;
 
+        boolean locked = isLockScreenShowing();
+        if (context instanceof GolGolWallpaperService
+                && !((GolGolWallpaperService) context).isDisplayInteractive()) return;
+        if (locked != wasShowingLockScreen) {
+            lastLockFrameNanos = 0;
+            wasShowingLockScreen = locked;
+            angularVelocity.setZero();
+            if (locked) {
+                idleTimer = IDLE_DELAY;
+                idleBlend = 0f;
+            }
+            pinchActive = false;
+            panInProgress = false;
+            userInteracting = false;
+            gestureSnapshotValid = false;
+            revertActive = false;
+            pendingLaunchPkg = null;
+            launchingNodeIdx = -1;
+            launchAnim = 0f;
+        }
+
         float delta = Gdx.graphics.getDeltaTime();
+        if (locked) {
+            long now = System.nanoTime();
+            if (lastLockFrameNanos != 0) {
+                long elapsed = now - lastLockFrameNanos;
+                delta = Math.min(.066f, elapsed / 1_000_000_000f);
+            }
+            lastLockFrameNanos = now;
+        }
 
         // ─── Fix 1b: Defensive pinch-state self-heal ─────────────────────
         // If pinchActive is true but the second pointer is no longer down,
@@ -2639,7 +2572,9 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
         }
 
         // ─── Update physics ─────────────────────────────────────────────
-        updatePhysics(delta);
+        if (!locked || ((GolGolWallpaperService) context).isLockMotionEnabled()) {
+            updatePhysics(delta, locked);
+        }
 
         // ─── Update page visibility ─────────────────────────────────────
         updatePageVisibility(delta);
@@ -2651,10 +2586,20 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
                 // Animation complete — fire the deferred launch.
                 final String pkg = pendingLaunchPkg;
                 if (pkg != null) {
-                    Gdx.app.postRunnable(() -> {
-                        AppFetcher.launchApp(context, pkg);
+                    long windowEpoch = pendingWindowEpoch;
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                        if (!activityMode) {
+                            android.app.KeyguardManager keyguard =
+                                    context.getSystemService(android.app.KeyguardManager.class);
+                            if (keyguard == null || keyguard.isKeyguardLocked()
+                                    || !allowsWallpaperTap(windowEpoch)) return;
+                        }
                         if (activityMode && context instanceof android.app.Activity) {
-                            ((android.app.Activity) context).finish();
+                            android.app.Activity activity = (android.app.Activity) context;
+                            if (!activity.hasWindowFocus() || activity.isFinishing()) return;
+                            if (AppFetcher.launchApp(activity, pkg)) activity.finish();
+                        } else {
+                            AppFetcher.launchApp(context, pkg);
                         }
                     });
                 }
@@ -2697,7 +2642,10 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
             renderBackground();
         }
 
-        boolean shouldDrawSphere = activityMode || pinnedGroupName != null || (permanentSphereEnabled && !GolGolWallpaperService.isActivityActive);
+        boolean popupOnly = context instanceof GolGolWallpaperService
+                && ((GolGolWallpaperService) context).usesPopupOnHomeScreen();
+        boolean shouldDrawSphere = activityMode || pinnedGroupName != null
+                || (permanentSphereEnabled && !GolGolWallpaperService.isActivityActive && (locked || !popupOnly));
 
         // ─── Layer 2: Group Backdrop Meshes ─────────────────────────────
         if (shouldDrawSphere && groupBackdrops != null && groupBackdrops.size > 0 && pageVisibility > 0.01f) {
@@ -2761,7 +2709,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
      *
      * @param delta Frame time in seconds (1/120 at 120 FPS)
      */
-    private void updatePhysics(float delta) {
+    private void updatePhysics(float delta, boolean locked) {
         // ─── 0. Launcher-claimed gesture revert (issue #14) ──────────────
         //
         // Check whether we should ARM a new revert, then advance any active revert.
@@ -2773,7 +2721,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
         // after finger-lift).
         //
         // In activity mode: no launcher conflict exists — skip revert entirely.
-        if (!activityMode && gestureSnapshotValid && !revertActive && wallpaperZoom > ZOOM_CLAIM_THRESHOLD) {
+        if (!locked && !activityMode && gestureSnapshotValid && !revertActive && wallpaperZoom > ZOOM_CLAIM_THRESHOLD) {
             boolean gestureInProgress = panInProgress;
             boolean withinWindow = (System.nanoTime() - lastGestureEndNanos) < CLAIM_WINDOW_NS;
             if (gestureInProgress || withinWindow) {
@@ -2856,7 +2804,8 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
                 if (idleBlend > 0f) {
                     // Constant Y-axis rotation, scaled by user speed preference.
                     // angle in radians = IDLE_SPIN_SPEED * speedFactor * blend * delta.
-                    float idleAngleRad = IDLE_SPIN_SPEED * rotationSpeedFactor * idleBlend * delta;
+                    float idleSpeed = locked ? MathUtils.clamp(rotationSpeedFactor, .30f, .65f) : rotationSpeedFactor;
+                    float idleAngleRad = IDLE_SPIN_SPEED * idleSpeed * idleBlend * delta;
                     tmpQuat.setFromAxis(Vector3.Y, (float) Math.toDegrees(idleAngleRad));
                     // Pre-multiply: world-space Y so it never drifts.
                     sphereRotation.mulLeft(tmpQuat);
@@ -2932,17 +2881,26 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
             pageVisibility = MathUtils.lerp(pageVisibility, targetVisibility, delta * (fanOutPending ? 15f : 10f));
             if (dbg) logVisDebug("ACTIVITY", targetVisibility);
             
-            if (fanOutPending && pageVisibility < 0.02f) {
-                Gdx.app.postRunnable(() -> {
-                    if (context instanceof android.app.Activity) {
-                        ((android.app.Activity) context).finish();
-                    }
-                });
+            if (fanOutPending && pageVisibility < 0.02f && !finishRequested
+                    && context instanceof android.app.Activity) {
+                finishRequested = true;
+                android.app.Activity activity = (android.app.Activity) context;
+                activity.runOnUiThread(activity::finish);
             }
             return;
         }
 
-        if (!activityMode && userInteracting) {
+        if (lastOverlayInteractive && !isOverlayInteractive()) {
+            lastOverlayInteractive = false;
+            ((GolGolWallpaperService) context).updateOverlay(false, 0, 0, 0);
+        }
+
+        if (isLockScreenShowing()) {
+            pageVisibility = 1f;
+            return;
+        }
+
+        if (userInteracting) {
             targetVisibility = 1f;
             pageVisibility = MathUtils.lerp(pageVisibility, targetVisibility, delta * 8f);
             if (dbg) logVisDebug("USER-INTERACTING", targetVisibility);
@@ -2957,20 +2915,13 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
 
         boolean offsetsLive = offsetEverSeen;
 
-        if (LauncherStateService.LauncherState.serviceConnected) {
-            int a11yPage = LauncherStateService.LauncherState.page;
-            if (a11yPage >= 1) {
-                inferredPage = a11yPage - 1; // convert back to 0-based
-                float pageDistance = Math.abs(a11yPage - 1 - targetActivePage);
-                targetVisibility = MathUtils.clamp(1f - (pageDistance - 0.3f) * 1.5f, 0f, 1f);
-                pageVisibility = MathUtils.lerp(pageVisibility, targetVisibility, delta * 8f);
-                if (dbg) logVisDebug("A11Y", targetVisibility);
-                return;
-            }
-        }
-
         float step = xOffsetStep > 0f ? xOffsetStep : (totalPages > 1 ? 1f / (totalPages - 1) : 0f);
-        if (step > 0f && offsetsLive) {
+        if (LauncherStateService.LauncherState.homeConfirmed
+                && LauncherStateService.LauncherState.page > 0) {
+            inferredPage = LauncherStateService.LauncherState.page - 1;
+            float pageDistance = Math.abs(inferredPage - targetActivePage);
+            targetVisibility = MathUtils.clamp(1f - (pageDistance - 0.3f) * 1.5f, 0f, 1f);
+        } else if (step > 0f && offsetsLive) {
             float currentPage = currentXOffset / step;
             float pageDistance = Math.abs(currentPage - targetActivePage);
             targetVisibility = MathUtils.clamp(1f - (pageDistance - 0.3f) * 1.5f, 0f, 1f);
@@ -2986,10 +2937,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
             logVisDebug(step > 0f && offsetsLive ? "OFFSETS" : "DEAD-RECKONING", targetVisibility);
         }
 
-        // ─── Touch Overlay Update ──────────────────────────────────────────
-        boolean isSysUiOpen = LauncherStateService.LauncherState.systemUiVisible 
-            && (System.nanoTime() - LauncherStateService.LauncherState.updatedNanos) < 5_000_000_000L;
-        boolean interactive = (pageVisibility > 0.8f) && (returnAnim > 0.8f) && !isA11yDrawerOpenFresh() && !isPreviewMode && !isSysUiOpen && (wallpaperZoom < 0.05f);
+        boolean interactive = isOverlayInteractive();
         int size = 0;
         int centerX = Gdx.graphics.getWidth() / 2;
         int centerY = Gdx.graphics.getHeight() / 2;
@@ -3007,16 +2955,18 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
             size = (int) Math.abs(tmpVec2.x - tmpVec.x) * 2;
         }
 
-        if (interactive != lastOverlayInteractive || Math.abs(size - lastOverlaySize) > 5) {
-            lastOverlayInteractive = interactive;
-            lastOverlaySize = size;
-            if (LauncherStateService.LauncherState.serviceConnected) {
-                LauncherStateService.updateOverlayState(interactive, size);
-            }
-            if (!activityMode && context instanceof GolGolWallpaperService) {
-                ((GolGolWallpaperService) context).updateOverlay(interactive, centerX, centerY, size);
+        if (context instanceof GolGolWallpaperService) {
+            GolGolWallpaperService wallpaper = (GolGolWallpaperService) context;
+            long epoch = wallpaper.getHomeWindowEpoch();
+            if (interactive != lastOverlayInteractive || Math.abs(size - lastOverlaySize) > 5
+                    || (interactive && epoch != lastOverlayEpoch)) {
+                lastOverlayInteractive = interactive;
+                lastOverlaySize = size;
+                lastOverlayEpoch = epoch;
+                wallpaper.updateOverlay(interactive, centerX, centerY, size);
             }
         }
+
     }
 
     /**
@@ -3625,50 +3575,23 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
     }
 
     public boolean isOverlayInteractive() {
-        if (isPreviewMode) return false;
-        if (pageVisibility < 0.5f) return false;
-        if (returnAnim < 0.5f) return false;
-        if (wallpaperZoom > 0.20f) return false;
-        if (isA11yDrawerOpenFresh()) return false;
-        if (LauncherStateService.LauncherState.drawerOpen) return false;
-        if (LauncherStateService.LauncherState.systemUiVisible &&
-                (System.nanoTime() - LauncherStateService.LauncherState.updatedNanos) < 3_000_000_000L) {
-            return false;
-        }
-        return true;
+        return context instanceof GolGolWallpaperService
+                && LauncherStateService.LauncherState.homeConfirmed
+                && allowsWallpaperTap(((GolGolWallpaperService) context).getHomeWindowEpoch());
     }
 
-    /**
-     * Triggers a 3D raycast and app launch for quick taps originating from TouchOverlayView.
-     *
-     * @param x Screen-relative X coordinate in pixels
-     * @param y Screen-relative Y coordinate in pixels
-     * @return true if overlay is interactive and tap was posted, false otherwise
-     */
-    public boolean performTapLaunch(float x, float y) {
-        Log.d(TAG, "performTapLaunch called at raw (" + x + ", " + y + ")");
-        if (!isOverlayInteractive()) {
-            Log.d(TAG, "performTapLaunch: isOverlayInteractive returned false (pageVis=" + pageVisibility + ", returnAnim=" + returnAnim + ", zoom=" + wallpaperZoom + ")");
-            return false;
-        }
-        if (Gdx.app != null) {
-            final float fx = x;
-            final float fy = y;
-            Gdx.app.postRunnable(() -> {
-                if (isA11yDrawerOpenFresh()) {
-                    Log.d(TAG, "performTapLaunch: suppressed by a11y drawer open");
-                    return;
-                }
-                boolean launched = raycastAndLaunch(fx, fy);
-                Log.d(TAG, "performTapLaunch: raycastAndLaunch result=" + launched + " for raw (" + fx + ", " + fy + ")");
-            });
-            return true;
-        }
-        return false;
+    private boolean allowsWallpaperTap(long windowEpoch) {
+        if (isPreviewMode || GolGolWallpaperService.isActivityActive || !permanentSphereEnabled
+                || pageVisibility < .8f || returnAnim < .8f || !WallpaperTapPolicy.isWorkspaceZoom(wallpaperZoom)
+                || !(context instanceof GolGolWallpaperService)) return false;
+        GolGolWallpaperService wallpaper = (GolGolWallpaperService) context;
+        return wallpaper.isHomeWallpaperVisible() && !wallpaper.usesPopupOnHomeScreen()
+                && wallpaper.isDisplayInteractive()
+                && !wallpaper.isLockScreenShowing() && wallpaper.getHomeWindowEpoch() == windowEpoch;
     }
 
     // ═══════════════════════════════════════════════════════════════════════
-    //  Launch Logic — shared by command path and preview tap path
+    //  Launch Logic — shared by workspace commands and standalone mode
     // ═══════════════════════════════════════════════════════════════════════
 
     /**
@@ -3688,7 +3611,13 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
      * @return   {@code true} if an app was launched, {@code false} otherwise
      */
     private boolean raycastAndLaunch(float x, float y) {
-        if (appNodes == null || appNodes.isEmpty()) return false;
+        return raycastAndLaunch(x, y, -1);
+    }
+
+    private boolean raycastAndLaunch(float x, float y, long windowEpoch) {
+        if (!activityMode && !allowsWallpaperTap(windowEpoch)) return false;
+        if (camera == null || appNodes == null || appNodes.isEmpty()) return false;
+        if (!(x >= 0 && x < camera.viewportWidth && y >= 0 && y < camera.viewportHeight)) return false;
 
         // ─── Ignore taps when sphere is mostly invisible ──────────────
         // The sphere fully fades to 0 on non-active pages; tapping through
@@ -3739,8 +3668,6 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
                 android.view.View targetView = null;
                 if (context instanceof android.app.Activity) {
                     targetView = ((android.app.Activity) context).findViewById(android.R.id.content);
-                } else if (context instanceof GolGolWallpaperService) {
-                    targetView = ((GolGolWallpaperService) context).getOverlayView();
                 }
                 HapticHelper.tickIconHit(targetView, context);
             }
@@ -3755,6 +3682,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
             launchingNodeIdx = closestIdx;
             launchAnim = 0f;
             pendingLaunchPkg = tappedNode.packageName;
+            pendingWindowEpoch = windowEpoch;
 
             return true;
         }
@@ -3762,75 +3690,10 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
         return false;
     }
 
-    /**
-     * Called from {@code GolGolWallpaperService.GolGolWallpaperEngine.onCommand} when
-     * the launcher sends an {@code android.wallpaper.tap} command.
-     *
-     * <p>Launchers send {@code android.wallpaper.tap} exclusively for taps on
-     * empty workspace — taps consumed by the app drawer, icon grid, widgets,
-     * or the search bar never produce this command.  Gating launching on this
-     * command therefore prevents the sphere from launching apps when the user
-     * taps on drawer UI layered over the wallpaper.
-     *
-     * <p><b>Preview mode isolation (One UI bug fix):</b> Samsung One UI's
-     * wallpaper-preview screen sends {@code android.wallpaper.tap} on EVERY
-     * finger-up, including at the end of rotation drags.  More critically, the
-     * WallpaperService creates multiple Engine instances that share this single
-     * SphereEngine application listener — if a preview command were allowed to
-     * set {@link #launcherSendsCommands} to {@code true}, the home engine would
-     * see that flag and suppress the direct-tap fallback, even though One UI's
-     * home launcher never sends these commands.  The fix: ignore this method
-     * entirely when {@link #isPreviewMode} is {@code true}.  Preview launching
-     * is handled exclusively by the GestureDetector tap() path, which correctly
-     * distinguishes taps from drag releases.
-     *
-     * <p>The command arrives on the Android main thread; the raycast must run
-     * on the libGDX GL thread.  {@code Gdx.app.postRunnable} performs that
-     * marshal safely.
-     *
-     * <p>Coordinate spaces: the command x/y are surface-relative pixels with
-     * top-left origin, identical to the coordinates that GestureDetector passes
-     * to {@code tap()} — both are directly suitable for
-     * {@code camera.getPickRay(x, y)}.
-     *
-     * @param x  Surface-relative X coordinate in pixels (top-left origin)
-     * @param y  Surface-relative Y coordinate in pixels (top-left origin)
-     */
-    public void onWallpaperTapCommand(int x, int y) {
-        // ─── Preview isolation: ignore commands from the preview engine ───
-        // One UI fires android.wallpaper.tap on every finger-up in preview,
-        // including releases of rotation drags.  More critically, allowing a
-        // preview command to set launcherSendsCommands=true would permanently
-        // suppress the direct-tap fallback on the home screen, where One UI
-        // home NEVER sends these commands (see class-level javadoc).
-        if (isPreviewMode) {
-            Log.d(TAG, "onWallpaperTapCommand: ignored in preview mode (One UI fires on every finger-up)");
-            return;
-        }
-
-        // ─── Proof of command support: mark this launcher as command-capable ──
-        // The very first home-screen command proves this launcher sends
-        // android.wallpaper.tap.  Flip the flag now (on the main thread, before
-        // posting) so that if the GestureDetector tap() fires on the GL thread
-        // before the runnable runs, it sees launcherSendsCommands == true and
-        // suppresses itself.  volatile write — visible to GL thread immediately.
-        launcherSendsCommands = true;
-
-        // Marshal from main thread to GL thread for raycast safety.
-        // Also pass a snapshot of the a11y drawer-open flag so the GL thread
-        // can apply the same guard even for command-path launchers (belt-and-
-        // suspenders: on One UI the drawer can be open when this fires).
-        final float fx = x;
-        final float fy = y;
-        Gdx.app.postRunnable(() -> {
-            // Safety guard: if the accessibility service says the drawer is
-            // open (fresh), suppress this tap to avoid launching through overlay.
-            if (isA11yDrawerOpenFresh()) {
-                Log.d(TAG, "onWallpaperTapCommand: suppressed — a11y reports drawer open");
-                return;
-            }
-            raycastAndLaunch(fx, fy);
-        });
+    /** Handles a workspace tap explicitly sent by the current home wallpaper host. */
+    public void onWallpaperTapCommand(int x, int y, long windowEpoch) {
+        if (!allowsWallpaperTap(windowEpoch) || Gdx.app == null) return;
+        Gdx.app.postRunnable(() -> raycastAndLaunch(x, y, windowEpoch));
     }
 
     /**
@@ -3876,13 +3739,6 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
     public void setVisible(boolean visible) {
         this.isVisible = visible;
         if (!visible) {
-            // Forcefully hide the touch overlay when wallpaper becomes invisible (e.g. entering an app).
-            // Since render() pauses, it won't update the overlay, leaving a dead zone if we don't clear it here.
-            if (LauncherStateService.LauncherState.serviceConnected) {
-                LauncherStateService.updateOverlayState(false, 0);
-                lastOverlayInteractive = false;
-            }
-
             // Gesture state must not survive across visibility edges (Fix 1c).
             pinchActive = false;
             userInteracting = false;
@@ -3987,6 +3843,9 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
         // cycle (the paired finger-up events are dropped when the window loses focus).
         pinchActive = false;
         userInteracting = false;
+        pendingLaunchPkg = null;
+        launchingNodeIdx = -1;
+        launchAnim = 0f;
         Log.d(TAG, "Paused");
     }
 
@@ -4001,6 +3860,8 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
 
     @Override
     public void dispose() {
+        disposed = true;
+        if (pendingConfigUpdate != null) configHandler.removeCallbacks(pendingConfigUpdate);
         Log.i(TAG, "Disposing SphereEngine...");
 
         // ─── Unregister preference listener ────────────────────────────

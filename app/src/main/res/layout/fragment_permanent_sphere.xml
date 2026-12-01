@@ -1,177 +1,152 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:fillViewport="true" android:clipToPadding="false">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical" android:paddingHorizontal="20dp"
-        android:paddingTop="12dp" android:paddingBottom="28dp">
-        <com.google.android.material.card.MaterialCardView style="@style/Widget.GolGol.SettingsCard" >
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="vertical">
-                <LinearLayout style="@style/Widget.GolGol.DashboardRow">
-                    <LinearLayout style="@style/Widget.GolGol.DashboardRowText" android:layout_marginStart="0dp">
-                        <TextView style="@style/Widget.GolGol.DashboardLabel" android:text="@string/sphere_visibility"  />
-                        <TextView style="@style/Widget.GolGol.DashboardSummary" android:text="@string/sphere_visibility_summary"  />
-                    </LinearLayout>
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switch_permanent_sphere" android:layout_width="wrap_content"
-                        android:layout_height="wrap_content" android:layout_marginStart="12dp"
-                        android:minHeight="48dp" android:contentDescription="@string/sphere_visibility" />
-                </LinearLayout>
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_preview_apply" android:layout_width="match_parent"
-                    android:layout_height="wrap_content" android:layout_marginHorizontal="16dp"
-                    android:layout_marginBottom="12dp" android:minHeight="48dp"
-                    android:text="@string/sphere_preview_apply" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-        <TextView style="@style/Widget.GolGol.SectionHeading" android:text="@string/sphere_appearance"  />
-        <com.google.android.material.card.MaterialCardView style="@style/Widget.GolGol.SettingsCard" >
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="vertical">
-                <LinearLayout android:id="@+id/btn_select_apps" style="@style/Widget.GolGol.DashboardRow"
-                    android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
-                    <ImageView style="@style/Widget.GolGol.DashboardIcon" android:src="@drawable/ic_dashboard_icons" />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+    <androidx.core.widget.NestedScrollView android:layout_width="match_parent" android:layout_height="0dp" android:fillViewport="true" android:clipToPadding="false" android:layout_weight="1">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingTop="4dp" android:paddingBottom="28dp">
+            <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="320dp" android:layout_marginBottom="12dp" app:cardBackgroundColor="#1C1915" app:cardCornerRadius="22dp" app:strokeWidth="0dp" app:cardElevation="0dp">
+                <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent">
+                    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/studio_backdrop" android:scaleType="centerCrop" android:alpha="0.82" android:importantForAccessibility="no" android:src="@drawable/wallpaper_violet_transit" />
+                    <dev.hakkan.golgollauncher.ui.SphereStudioPreview android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/studio_globe" android:importantForAccessibility="no" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|center_horizontal" android:layout_marginBottom="11dp" android:paddingHorizontal="12dp" android:paddingVertical="4dp" android:text="@string/studio_drag" android:textAppearance="?attr/textAppearanceLabelSmall" android:textColor="#FFF6EA" android:background="@drawable/studio_hint_background" />
+                </FrameLayout>
+            </com.google.android.material.card.MaterialCardView>
+            <com.google.android.material.tabs.TabLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/studio_tabs" android:layout_marginBottom="8dp" app:tabMode="fixed" app:tabIndicatorFullWidth="false" app:tabBackground="@drawable/studio_tab_background" app:tabIndicatorHeight="0dp" app:tabSelectedTextColor="?attr/colorOnPrimaryContainer" app:tabTextColor="?attr/colorOnSurfaceVariant" android:background="@drawable/studio_inspector_background" android:padding="4dp" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/studio_apps" android:orientation="vertical">
+                <LinearLayout android:id="@+id/btn_select_apps" style="@style/Widget.GolGol.DashboardRow" android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
+                    <ImageView style="@style/Widget.GolGol.DashboardIcon" android:src="@drawable/ic_add" />
                     <LinearLayout style="@style/Widget.GolGol.DashboardRowText">
-                        <TextView style="@style/Widget.GolGol.DashboardLabel" android:text="@string/sphere_apps"  />
+                        <TextView style="@style/Widget.GolGol.DashboardLabel" android:text="@string/sphere_apps" />
                         <TextView style="@style/Widget.GolGol.DashboardSummary" android:id="@+id/tv_apps_count" />
                     </LinearLayout>
-                    <ImageView style="@style/Widget.GolGol.DashboardChevron" />
                 </LinearLayout>
-                <com.google.android.material.divider.MaterialDivider
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="16dp" />
-                <LinearLayout android:id="@+id/btn_set_device_wallpaper" style="@style/Widget.GolGol.DashboardRow"
-                    android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
+                <LinearLayout android:id="@+id/studio_app_strip" android:layout_width="match_parent" android:layout_height="wrap_content" android:importantForAccessibility="noHideDescendants" android:paddingStart="16dp" android:paddingBottom="8dp" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/btn_studio_preview" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="0dp" android:text="@string/studio_try" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_pin_sphere_shortcut"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/pin_sphere_shortcut" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/studio_look" android:orientation="vertical" android:visibility="gone">
+                <LinearLayout android:id="@+id/btn_set_device_wallpaper" style="@style/Widget.GolGol.DashboardRow" android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
                     <ImageView style="@style/Widget.GolGol.DashboardIcon" android:src="@drawable/ic_dashboard_wallpaper" />
                     <LinearLayout style="@style/Widget.GolGol.DashboardRowText">
-                        <TextView style="@style/Widget.GolGol.DashboardLabel" android:text="@string/wallpaper_background"  />
+                        <TextView style="@style/Widget.GolGol.DashboardLabel" android:text="@string/wallpaper_background" />
                         <TextView style="@style/Widget.GolGol.DashboardSummary" android:id="@+id/tv_wallpaper_status" />
                     </LinearLayout>
                     <ImageView style="@style/Widget.GolGol.DashboardChevron" />
                 </LinearLayout>
-                <com.google.android.material.divider.MaterialDivider
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="16dp" />
-                <LinearLayout android:id="@+id/btn_sphere_position" style="@style/Widget.GolGol.DashboardRow"
-                    android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
+                <com.google.android.material.divider.MaterialDivider android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="16dp" />
+                <LinearLayout android:id="@+id/btn_sphere_position" style="@style/Widget.GolGol.DashboardRow" android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
                     <ImageView style="@style/Widget.GolGol.DashboardIcon" android:src="@drawable/ic_permanent_sphere" />
                     <LinearLayout style="@style/Widget.GolGol.DashboardRowText">
-                        <TextView style="@style/Widget.GolGol.DashboardLabel" android:text="@string/sphere_position"  />
+                        <TextView style="@style/Widget.GolGol.DashboardLabel" android:text="@string/sphere_position" />
                         <TextView style="@style/Widget.GolGol.DashboardSummary" android:id="@+id/tv_sphere_position_status" />
                     </LinearLayout>
                     <ImageView style="@style/Widget.GolGol.DashboardChevron" />
                 </LinearLayout>
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-        <TextView style="@style/Widget.GolGol.SectionHeading" android:text="@string/sphere_motion"  />
-        <com.google.android.material.card.MaterialCardView style="@style/Widget.GolGol.SettingsCard" >
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="vertical">
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingTop="12dp">
-                    <TextView android:id="@+id/slider_icon_size_label" style="@style/Widget.GolGol.DashboardLabel"
-                        android:text="@string/sphere_icon_size" />
-                    <com.google.android.material.slider.Slider android:id="@+id/slider_icon_size"
-                        android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:contentDescription="@string/sphere_icon_size" android:valueFrom="20"
-                        android:valueTo="200" android:stepSize="1" app:tickVisible="false" />
-                </LinearLayout>
-                <com.google.android.material.divider.MaterialDivider
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="16dp" />
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingTop="12dp">
-                    <TextView android:id="@+id/slider_speed_label" style="@style/Widget.GolGol.DashboardLabel"
-                        android:text="@string/sphere_rotation" />
-                    <com.google.android.material.slider.Slider android:id="@+id/slider_speed"
-                        android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:contentDescription="@string/sphere_rotation" android:valueFrom="10"
-                        android:valueTo="300" android:stepSize="1" app:tickVisible="false" />
-                </LinearLayout>
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_advanced" style="@style/Widget.Material3.Button.OutlinedButton"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="20dp" android:minHeight="48dp"
-            android:text="@string/sphere_advanced_show" />
-        <LinearLayout android:id="@+id/section_advanced" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
-            <TextView style="@style/Widget.GolGol.SectionHeading" android:text="@string/sphere_pages"  />
-            <com.google.android.material.card.MaterialCardView style="@style/Widget.GolGol.SettingsCard" >
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:orientation="vertical">
-                    <LinearLayout style="@style/Widget.GolGol.DashboardRow">
-                        <LinearLayout style="@style/Widget.GolGol.DashboardRowText" android:layout_marginStart="0dp">
-                            <TextView style="@style/Widget.GolGol.DashboardLabel" android:text="@string/sphere_active_page"  />
-                            <TextView style="@style/Widget.GolGol.DashboardSummary" android:text="@string/sphere_active_page_summary"  />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/studio_motion" android:orientation="vertical" android:visibility="gone">
+                <com.google.android.material.card.MaterialCardView style="@style/Widget.GolGol.SettingsCard">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingTop="12dp">
+                            <TextView android:id="@+id/slider_icon_size_label" style="@style/Widget.GolGol.DashboardLabel" android:text="@string/sphere_icon_size" />
+                            <com.google.android.material.slider.Slider android:id="@+id/slider_icon_size" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="@string/sphere_icon_size" android:valueFrom="20" android:valueTo="200" android:stepSize="1" app:tickVisible="false" />
                         </LinearLayout>
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btn_decrement_active_page" style="?attr/materialIconButtonOutlinedStyle"
-                            android:layout_width="48dp" android:layout_height="48dp"
-                            android:contentDescription="@string/decrement_active_page" app:icon="@drawable/ic_remove" />
-                        <TextView android:id="@+id/tv_active_page_value" style="@style/Widget.GolGol.DashboardLabel"
-                            android:minWidth="26dp" android:gravity="center" android:accessibilityLiveRegion="polite" />
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btn_increment_active_page" style="?attr/materialIconButtonOutlinedStyle"
-                            android:layout_width="48dp" android:layout_height="48dp"
-                            android:contentDescription="@string/increment_active_page" app:icon="@drawable/ic_add" />
-                    </LinearLayout>
-                    <com.google.android.material.divider.MaterialDivider
-                        android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:layout_marginHorizontal="16dp" />
-                    <LinearLayout style="@style/Widget.GolGol.DashboardRow">
-                        <LinearLayout style="@style/Widget.GolGol.DashboardRowText" android:layout_marginStart="0dp">
-                            <TextView style="@style/Widget.GolGol.DashboardLabel" android:text="@string/sphere_total_pages"  />
-                            <TextView style="@style/Widget.GolGol.DashboardSummary" android:text="@string/sphere_total_pages_summary"  />
+                        <com.google.android.material.divider.MaterialDivider android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="16dp" />
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingTop="12dp">
+                            <TextView android:id="@+id/slider_speed_label" style="@style/Widget.GolGol.DashboardLabel" android:text="@string/sphere_rotation" />
+                            <com.google.android.material.slider.Slider android:id="@+id/slider_speed" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="@string/sphere_rotation" android:valueFrom="10" android:valueTo="300" android:stepSize="1" app:tickVisible="false" />
                         </LinearLayout>
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btn_decrement_total_pages" style="?attr/materialIconButtonOutlinedStyle"
-                            android:layout_width="48dp" android:layout_height="48dp"
-                            android:contentDescription="@string/decrement_total_pages" app:icon="@drawable/ic_remove" />
-                        <TextView android:id="@+id/tv_total_pages_value" style="@style/Widget.GolGol.DashboardLabel"
-                            android:minWidth="26dp" android:gravity="center" android:accessibilityLiveRegion="polite" />
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btn_increment_total_pages" style="?attr/materialIconButtonOutlinedStyle"
-                            android:layout_width="48dp" android:layout_height="48dp"
-                            android:contentDescription="@string/increment_total_pages" app:icon="@drawable/ic_add" />
                     </LinearLayout>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-            <TextView style="@style/Widget.GolGol.SectionHeading" android:text="@string/sphere_gestures"  />
-            <com.google.android.material.card.MaterialCardView style="@style/Widget.GolGol.SettingsCard" >
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:orientation="vertical">
+                </com.google.android.material.card.MaterialCardView>
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/Widget.GolGol.SettingsCard"
+                    android:layout_marginTop="10dp">
                     <LinearLayout style="@style/Widget.GolGol.DashboardRow">
-                        <LinearLayout style="@style/Widget.GolGol.DashboardRowText" android:layout_marginStart="0dp">
-                            <TextView style="@style/Widget.GolGol.DashboardLabel" android:text="@string/sphere_block"  />
-                            <TextView style="@style/Widget.GolGol.DashboardSummary" android:text="@string/sphere_block_summary"  />
+                        <LinearLayout
+                            style="@style/Widget.GolGol.DashboardRowText"
+                            android:layout_marginStart="0dp">
+                            <TextView
+                                style="@style/Widget.GolGol.DashboardLabel"
+                                android:text="@string/lock_screen_motion" />
+                            <TextView
+                                style="@style/Widget.GolGol.DashboardSummary"
+                                android:text="@string/lock_screen_motion_summary" />
+                            <TextView
+                                android:id="@+id/lock_screen_drag_status"
+                                style="@style/Widget.GolGol.DashboardSummary"
+                                android:layout_marginTop="6dp" />
                         </LinearLayout>
                         <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/switch_block_launcher_gestures" android:layout_width="wrap_content"
-                            android:layout_height="wrap_content" android:layout_marginStart="12dp"
-                            android:minHeight="48dp" android:contentDescription="@string/sphere_block" />
+                            android:id="@+id/switch_lock_screen_motion"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp"
+                            android:minHeight="48dp"
+                            android:contentDescription="@string/lock_screen_motion" />
                     </LinearLayout>
-                    <LinearLayout android:id="@+id/btn_gesture_capture_radius" style="@style/Widget.GolGol.DashboardRow"
-                        android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
-                        <ImageView style="@style/Widget.GolGol.DashboardIcon" android:src="@drawable/ic_permanent_sphere" />
-                        <LinearLayout style="@style/Widget.GolGol.DashboardRowText">
-                            <TextView style="@style/Widget.GolGol.DashboardLabel" android:text="@string/sphere_radius"  />
-                            <TextView style="@style/Widget.GolGol.DashboardSummary" android:id="@+id/tv_gesture_radius_value" />
+                </com.google.android.material.card.MaterialCardView>
+                <com.google.android.material.button.MaterialButton android:id="@+id/btn_advanced" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:minHeight="48dp" android:text="@string/sphere_advanced_show" />
+                <LinearLayout android:id="@+id/section_advanced" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+                    <TextView style="@style/Widget.GolGol.SectionHeading" android:text="@string/sphere_pages" />
+                    <com.google.android.material.card.MaterialCardView style="@style/Widget.GolGol.SettingsCard">
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                            <LinearLayout style="@style/Widget.GolGol.DashboardRow">
+                                <LinearLayout style="@style/Widget.GolGol.DashboardRowText" android:layout_marginStart="0dp">
+                                    <TextView style="@style/Widget.GolGol.DashboardLabel" android:text="@string/sphere_active_page" />
+                                    <TextView style="@style/Widget.GolGol.DashboardSummary" android:text="@string/sphere_active_page_summary" />
+                                </LinearLayout>
+                                <com.google.android.material.button.MaterialButton android:id="@+id/btn_decrement_active_page" style="?attr/materialIconButtonOutlinedStyle" android:layout_width="48dp" android:layout_height="48dp" android:contentDescription="@string/decrement_active_page" app:icon="@drawable/ic_remove" />
+                                <TextView android:id="@+id/tv_active_page_value" style="@style/Widget.GolGol.DashboardLabel" android:minWidth="26dp" android:gravity="center" android:accessibilityLiveRegion="polite" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/btn_increment_active_page" style="?attr/materialIconButtonOutlinedStyle" android:layout_width="48dp" android:layout_height="48dp" android:contentDescription="@string/increment_active_page" app:icon="@drawable/ic_add" />
+                            </LinearLayout>
+                            <com.google.android.material.divider.MaterialDivider android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="16dp" />
+                            <LinearLayout style="@style/Widget.GolGol.DashboardRow">
+                                <LinearLayout style="@style/Widget.GolGol.DashboardRowText" android:layout_marginStart="0dp">
+                                    <TextView style="@style/Widget.GolGol.DashboardLabel" android:text="@string/sphere_total_pages" />
+                                    <TextView style="@style/Widget.GolGol.DashboardSummary" android:text="@string/sphere_total_pages_summary" />
+                                </LinearLayout>
+                                <com.google.android.material.button.MaterialButton android:id="@+id/btn_decrement_total_pages" style="?attr/materialIconButtonOutlinedStyle" android:layout_width="48dp" android:layout_height="48dp" android:contentDescription="@string/decrement_total_pages" app:icon="@drawable/ic_remove" />
+                                <TextView android:id="@+id/tv_total_pages_value" style="@style/Widget.GolGol.DashboardLabel" android:minWidth="26dp" android:gravity="center" android:accessibilityLiveRegion="polite" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/btn_increment_total_pages" style="?attr/materialIconButtonOutlinedStyle" android:layout_width="48dp" android:layout_height="48dp" android:contentDescription="@string/increment_total_pages" app:icon="@drawable/ic_add" />
+                            </LinearLayout>
                         </LinearLayout>
-                        <ImageView style="@style/Widget.GolGol.DashboardChevron" />
+                    </com.google.android.material.card.MaterialCardView>
+                    <TextView style="@style/Widget.GolGol.SectionHeading" android:text="@string/sphere_gestures" />
+                    <com.google.android.material.card.MaterialCardView style="@style/Widget.GolGol.SettingsCard">
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                            <LinearLayout style="@style/Widget.GolGol.DashboardRow">
+                                <LinearLayout style="@style/Widget.GolGol.DashboardRowText" android:layout_marginStart="0dp">
+                                    <TextView style="@style/Widget.GolGol.DashboardLabel" android:text="@string/sphere_block" />
+                                    <TextView style="@style/Widget.GolGol.DashboardSummary" android:text="@string/sphere_block_summary" />
+                                </LinearLayout>
+                                <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/switch_block_launcher_gestures" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:minHeight="48dp" android:contentDescription="@string/sphere_block" />
+                            </LinearLayout>
+                            <LinearLayout android:id="@+id/btn_gesture_capture_radius" style="@style/Widget.GolGol.DashboardRow" android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
+                                <ImageView style="@style/Widget.GolGol.DashboardIcon" android:src="@drawable/ic_permanent_sphere" />
+                                <LinearLayout style="@style/Widget.GolGol.DashboardRowText">
+                                    <TextView style="@style/Widget.GolGol.DashboardLabel" android:text="@string/sphere_radius" />
+                                    <TextView style="@style/Widget.GolGol.DashboardSummary" android:id="@+id/tv_gesture_radius_value" />
+                                </LinearLayout>
+                                <ImageView style="@style/Widget.GolGol.DashboardChevron" />
+                            </LinearLayout>
+                            <com.google.android.material.divider.MaterialDivider android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="16dp" />
+                            <com.google.android.material.button.MaterialButton android:id="@+id/btn_compatibility" style="@style/Widget.Material3.Button.TextButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="16dp" android:minHeight="48dp" android:text="@string/wallpaper_compatibility_title" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                    <LinearLayout style="@style/Widget.GolGol.DashboardRow">
+                        <LinearLayout style="@style/Widget.GolGol.DashboardRowText" android:layout_marginStart="0dp">
+                            <TextView style="@style/Widget.GolGol.DashboardLabel" android:text="@string/sphere_visibility" />
+                            <TextView style="@style/Widget.GolGol.DashboardSummary" android:text="@string/sphere_visibility_summary" />
+                        </LinearLayout>
+                        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/switch_permanent_sphere" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:minHeight="48dp" android:contentDescription="@string/sphere_visibility" />
                     </LinearLayout>
-                    <com.google.android.material.divider.MaterialDivider
-                        android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:layout_marginHorizontal="16dp" />
-                    <com.google.android.material.button.MaterialButton android:id="@+id/btn_compatibility"
-                        style="@style/Widget.Material3.Button.TextButton" android:layout_width="match_parent"
-                        android:layout_height="wrap_content" android:layout_marginHorizontal="16dp"
-                        android:minHeight="48dp" android:text="@string/wallpaper_compatibility_title" />
                 </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
         </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:background="?attr/colorSurface">
+        <com.google.android.material.button.MaterialButton android:id="@+id/btn_preview_apply" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="0dp" android:layout_marginBottom="0dp" android:minHeight="48dp" app:cornerRadius="14dp" android:text="@string/sphere_preview_apply" />
     </LinearLayout>
-</androidx.core.widget.NestedScrollView>
+</LinearLayout>
