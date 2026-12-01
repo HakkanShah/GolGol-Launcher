@@ -60,6 +60,14 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         }
     };
     private final Runnable screenStateCheck = this::refreshScreenState;
+    private final Runnable visibleKeyguardCheck = new Runnable() {
+        @Override public void run() {
+            refreshScreenState();
+            if (shouldWatchKeyguard() && !wallpaperHandler.hasCallbacks(this)) {
+                wallpaperHandler.postDelayed(this, 48);
+            }
+        }
+    };
     private final BroadcastReceiver screenEvents = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) homeRevealGeneration++;
@@ -170,6 +178,9 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         if (locked == lockScreenShowing && interactive == displayInteractive && saving == batterySaver) return;
         batterySaver = saving;
         if (locked && !lockScreenShowing) homeRevealGeneration++;
+        if (!locked && interactive && (lockScreenShowing || !displayInteractive)) {
+            lastTouchUptime = SystemClock.uptimeMillis();
+        }
         lockScreenShowing = locked;
         displayInteractive = interactive;
         homeWindowEpoch++;
@@ -179,7 +190,18 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         updateRenderMode();
     }
 
+    private boolean shouldWatchKeyguard() {
+        return displayInteractive && lockScreenShowing && visibleHomeEngine != null && sphereEnabled;
+    }
+
     private void updateRenderMode() {
+        if (shouldWatchKeyguard()) {
+            if (!wallpaperHandler.hasCallbacks(visibleKeyguardCheck)) {
+                wallpaperHandler.postDelayed(visibleKeyguardCheck, 48);
+            }
+        } else {
+            wallpaperHandler.removeCallbacks(visibleKeyguardCheck);
+        }
         wallpaperHandler.removeCallbacks(motionFrame);
         if (!lockScreenShowing || !displayInteractive || !lockMotionEnabled) {
             lockProbeStarted = false;
@@ -225,6 +247,7 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
     public void onDestroy() {
         getApplication().unregisterActivityLifecycleCallbacks(activityCallbacks);
         unregisterReceiver(screenEvents);
+        wallpaperHandler.removeCallbacks(visibleKeyguardCheck);
         wallpaperHandler.removeCallbacks(screenStateCheck);
         prefs.unregisterOnSharedPreferenceChangeListener(motionPreferences);
         wallpaperHandler.removeCallbacks(motionFrame);
@@ -265,6 +288,7 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
             float previous = lastZoom;
             lastZoom = zoom;
             if (visibleHomeEngine == this) {
+                if (lockScreenShowing) refreshScreenState();
                 if (WallpaperTapPolicy.isWorkspaceZoom(previous) && !WallpaperTapPolicy.isWorkspaceZoom(zoom)) {
                     homeWindowEpoch++;
                 }

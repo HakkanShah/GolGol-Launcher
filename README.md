@@ -1,5 +1,7 @@
 # GolGol Launcher
 
+[![Download GolGol Launcher](https://img.shields.io/badge/Download-GolGol%20Launcher-2e6d50?style=for-the-badge&logo=android&logoColor=white)](https://github.com/HakkanShah/GolGol-Launcher/releases/latest)
+
 **By Hakkan · Android 11 and newer**
 
 Put your favorite apps on a 3D sphere. Spin it to browse, tap an icon to open it, or pin a smaller collection to your home screen.
@@ -14,7 +16,7 @@ Put your favorite apps on a 3D sphere. Spin it to browse, tap an icon to open it
 
 ## Wallpapers
 
-**Violet Transit** is the default for the live sphere. Open **Live wallpaper → Sphere background → Wallpaper gallery** to preview Tidal Chart, Contour Lines, or Kiln Sun. You can also pick one from a widget's **Sphere Background** setting.
+**Violet Transit** is the default for the live sphere. Open **Sphere Studio → Customize apps, look and motion → Look → Backdrop** to preview Tidal Chart, Contour Lines, or Kiln Sun. You can also pick one from a widget's **Sphere Background** setting.
 
 ![Four wallpaper designs with Violet Transit marked as the default](docs/images/wallpaper-gallery.webp)
 

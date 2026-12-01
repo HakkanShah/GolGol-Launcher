@@ -119,8 +119,10 @@ public class PermanentSphereFragment extends Fragment {
 
         MaterialSwitch visibility = view.findViewById(R.id.switch_permanent_sphere);
         visibility.setChecked(isLiveSphereShownOnHome());
-        visibility.setOnCheckedChangeListener((button, checked) ->
-                prefs.edit().putBoolean(PREF_PERMANENT_SPHERE_ENABLED, checked).apply());
+        visibility.setOnCheckedChangeListener((button, checked) -> {
+            prefs.edit().putBoolean(PREF_PERMANENT_SPHERE_ENABLED, checked).apply();
+            updateWallpaperSetup(view);
+        });
         view.findViewById(R.id.btn_studio_preview).setOnClickListener(v ->
                 startActivity(new Intent(requireContext(), dev.hakkan.golgollauncher.SphereModeActivity.class)));
         View customization = view.findViewById(R.id.setup_customization);
@@ -255,6 +257,7 @@ public class PermanentSphereFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
+        updateWallpaperSetup(requireView());
         MaterialSwitch visibility = requireView().findViewById(R.id.switch_permanent_sphere);
         visibility.setChecked(isLiveSphereShownOnHome());
         TextView dragStatus = requireView().findViewById(R.id.lock_screen_drag_status);
@@ -361,6 +364,21 @@ public class PermanentSphereFragment extends Fragment {
         SphereStudioPreview preview = requireView().findViewById(R.id.studio_globe);
         preview.setIconSize(prefs.getInt("pref_icon_size", 50));
         preview.setSpinSpeed(prefs.getInt("pref_rotation_speed", 100));
+    }
+
+    private void updateWallpaperSetup(View view) {
+        Context context = requireContext();
+        WallpaperManager manager = WallpaperManager.getInstance(context);
+        android.app.WallpaperInfo wallpaper = android.os.Build.VERSION.SDK_INT >= 34
+                ? manager.getWallpaperInfo(WallpaperManager.FLAG_SYSTEM) : manager.getWallpaperInfo();
+        boolean applied = wallpaper != null
+                && new ComponentName(context, GolGolWallpaperService.class).equals(wallpaper.getComponent());
+        TextView heading = view.findViewById(R.id.setup_heading);
+        TextView hint = view.findViewById(R.id.setup_hint);
+        heading.setText(applied ? R.string.setup_wallpaper_applied : R.string.setup_heading);
+        hint.setText(!applied ? R.string.setup_wallpaper_hint
+                : isLiveSphereShownOnHome() ? R.string.setup_wallpaper_active : R.string.setup_sphere_paused);
+        view.findViewById(R.id.btn_preview_apply).setVisibility(applied ? View.GONE : View.VISIBLE);
     }
 
     private boolean isLiveSphereShownOnHome() {

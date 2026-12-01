@@ -4,4 +4,7 @@
     <string name="setup_wallpaper_hint">Apply the GolGol wallpaper once. The sphere opens when you unlock your phone and return home.</string>
     <string name="setup_customize">Customize apps, look and motion</string>
     <string name="setup_hide_customize">Hide customization</string>
+    <string name="setup_wallpaper_applied">GolGol wallpaper applied</string>
+    <string name="setup_wallpaper_active">Your sphere opens when you unlock your phone and return home.</string>
+    <string name="setup_sphere_paused">The sphere is hidden. You can turn it back on under Motion settings.</string>
 </resources>
