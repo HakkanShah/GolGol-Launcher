@@ -210,14 +210,9 @@
     <string name="sphere_radius">Gesture capture area</string>
     <string name="sphere_picker_unavailable">Android’s live wallpaper preview is unavailable.</string>
     <string name="sphere_slider_value">%1$s · %2$d%%</string>
-    <string name="pin_sphere_shortcut">Add pop-up sphere to home</string>
     <string name="open_sphere_shortcut">Open sphere</string>
-    <string name="sphere_shortcut_unsupported">Long-press your home screen, open Widgets, and add GolGol Pop-up Sphere. Tap the widget to open it and hide the live sphere on your home screen.</string>
     <string name="lock_screen_motion">Lock screen motion</string>
     <string name="lock_screen_motion_summary">Slow spin while the lock screen is visible. Drag to rotate on supported devices.</string>
     <string name="lock_drag_received">Last lock-screen visit: Android delivered a drag.</string>
     <string name="lock_drag_not_received">Last lock-screen visit: no drag received.</string>
-    <string name="popup_widget_name">GolGol Pop-up Sphere</string>
-    <string name="popup_wallpaper_setup">Apply the GolGol live wallpaper, then tap the shortcut again.</string>
-    <string name="popup_widget_description">Tap to show the sphere on this home page until you lock your phone.</string>
 </resources>

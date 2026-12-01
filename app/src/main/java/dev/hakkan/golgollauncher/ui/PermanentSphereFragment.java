@@ -46,7 +46,6 @@ import java.util.concurrent.Executors;
 
 import dev.hakkan.golgollauncher.BackgroundStore;
 import dev.hakkan.golgollauncher.GolGolWallpaperService;
-import dev.hakkan.golgollauncher.PopUpSphereWidget;
 import dev.hakkan.golgollauncher.WidgetPinnedReceiver;
 import dev.hakkan.golgollauncher.R;
 import dev.hakkan.golgollauncher.SpherePositionEditorActivity;
@@ -120,13 +119,8 @@ public class PermanentSphereFragment extends Fragment {
 
         MaterialSwitch visibility = view.findViewById(R.id.switch_permanent_sphere);
         visibility.setChecked(isLiveSphereShownOnHome());
-        visibility.setOnCheckedChangeListener((button, checked) -> {
-            // While the popup mode is active, reflecting the hidden home sphere
-            // in the switch must preserve the underlying lock-screen setting.
-            if (!checked && prefs.getBoolean(PopUpSphereWidget.PREF_POPUP_ONLY, false)) return;
-            prefs.edit().putBoolean(PREF_PERMANENT_SPHERE_ENABLED, checked)
-                    .putBoolean(PopUpSphereWidget.PREF_POPUP_ONLY, false).apply();
-        });
+        visibility.setOnCheckedChangeListener((button, checked) ->
+                prefs.edit().putBoolean(PREF_PERMANENT_SPHERE_ENABLED, checked).apply());
         view.findViewById(R.id.btn_studio_preview).setOnClickListener(v ->
                 startActivity(new Intent(requireContext(), dev.hakkan.golgollauncher.SphereModeActivity.class)));
         View customization = view.findViewById(R.id.setup_customization);
@@ -139,16 +133,6 @@ public class PermanentSphereFragment extends Fragment {
         customize.setOnClickListener(v -> {
             customizationExpanded = !customizationExpanded;
             updateCustomization.run();
-        });
-        view.findViewById(R.id.btn_pin_sphere_shortcut).setOnClickListener(v -> {
-            if (hasGolGolWallpaper()) {
-                android.widget.Toast.makeText(requireContext(), R.string.setup_pin_hint,
-                        android.widget.Toast.LENGTH_SHORT).show();
-                pinSphereShortcut();
-            } else {
-                prefs.edit().putBoolean(PopUpSphereWidget.PREF_POPUP_ONLY, true).apply();
-                showWallpaperPreview();
-            }
         });
         view.findViewById(R.id.btn_preview_apply).setOnClickListener(v -> {
             boolean wasVisible = visibility.isChecked();
@@ -271,12 +255,6 @@ public class PermanentSphereFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
-        PopUpSphereWidget.refresh(requireContext());
-        boolean wallpaperReady = hasGolGolWallpaper();
-        ((MaterialButton) requireView().findViewById(R.id.btn_pin_sphere_shortcut))
-                .setText(wallpaperReady ? R.string.setup_add_shortcut : R.string.setup_apply_wallpaper);
-        ((TextView) requireView().findViewById(R.id.setup_hint))
-                .setText(wallpaperReady ? R.string.setup_shortcut_ready : R.string.setup_wallpaper_hint);
         MaterialSwitch visibility = requireView().findViewById(R.id.switch_permanent_sphere);
         visibility.setChecked(isLiveSphereShownOnHome());
         TextView dragStatus = requireView().findViewById(R.id.lock_screen_drag_status);
@@ -385,33 +363,8 @@ public class PermanentSphereFragment extends Fragment {
         preview.setSpinSpeed(prefs.getInt("pref_rotation_speed", 100));
     }
 
-    private boolean hasGolGolWallpaper() {
-        Context context = requireContext();
-        android.app.WallpaperInfo wallpaper = WallpaperManager.getInstance(context).getWallpaperInfo();
-        return wallpaper != null && new ComponentName(context, GolGolWallpaperService.class)
-                .equals(wallpaper.getComponent());
-    }
-
     private boolean isLiveSphereShownOnHome() {
-        return prefs.getBoolean(PREF_PERMANENT_SPHERE_ENABLED, false)
-                && !prefs.getBoolean(PopUpSphereWidget.PREF_POPUP_ONLY, false);
-    }
-
-    private void pinSphereShortcut() {
-        Context context = requireContext();
-        android.appwidget.AppWidgetManager widgets = android.appwidget.AppWidgetManager.getInstance(context);
-        if (widgets.isRequestPinAppWidgetSupported()) {
-            Intent pinned = new Intent(context, WidgetPinnedReceiver.class).setAction(PopUpSphereWidget.ACTION_PINNED);
-            android.app.PendingIntent confirmation = android.app.PendingIntent.getBroadcast(
-                    context, 0, pinned, android.app.PendingIntent.FLAG_IMMUTABLE);
-            ComponentName component = new ComponentName(context, PopUpSphereWidget.class);
-            if (widgets.requestPinAppWidget(component, null, confirmation)) return;
-        }
-        new MaterialAlertDialogBuilder(context)
-                .setTitle(R.string.popup_widget_name)
-                .setMessage(R.string.sphere_shortcut_unsupported)
-                .setPositiveButton(android.R.string.ok, null)
-                .show();
+        return prefs.getBoolean(PREF_PERMANENT_SPHERE_ENABLED, false);
     }
 
     private void launchPicker() {

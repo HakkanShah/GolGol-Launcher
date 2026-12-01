@@ -344,15 +344,8 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
     private int lastOverlaySize;
     private long lastOverlayEpoch = -1;
     private volatile float pageVisibility = 1f;     // 0.0 (hidden) → 1.0 (full render)
-    private long renderedShortcutSession;
-    private float shortcutOffsetPage;
-    private int shortcutReportedPage;
-    private int shortcutPageDelta;
-    private float shortcutLastOffset;
-    private boolean shortcutDrawerGesture;
-    private boolean shortcutZoomObserved;
-    private float shortcutOpening = 1f;
-    private boolean shortcutOpenPending;
+    private long renderedHomeReveal;
+    private float homeReveal = 1f;
 
     private boolean fanOutPending = false;
     private boolean finishRequested;
@@ -2632,6 +2625,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
         returnScaleFactor = 0.85f + 0.15f * returnEased;
         // Alpha: sphere fades from fully invisible to fully opaque.
         returnAlphaFactor = returnEased;
+        applyHomeReveal(delta);
 
         // ─── Clear screen ───────────────────────────────────────────────
         // Fixed deep-navy clear color provides a consistent base for the
@@ -2653,10 +2647,10 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
         }
 
         boolean shouldDrawSphere = activityMode || pinnedGroupName != null
-                || (isPreviewMode ? permanentSphereEnabled || (context instanceof GolGolWallpaperService
-                        && ((GolGolWallpaperService) context).usesPopupOnHomeScreen())
+                || (isPreviewMode ? permanentSphereEnabled
                         : context instanceof GolGolWallpaperService
-                        && ((GolGolWallpaperService) context).shouldShowSphere());
+                        && ((GolGolWallpaperService) context).shouldShowSphere()
+                        && (locked || isHomeWorkspaceVisible((GolGolWallpaperService) context)));
 
         // ─── Layer 2: Group Backdrop Meshes ─────────────────────────────
         if (shouldDrawSphere && groupBackdrops != null && groupBackdrops.size > 0 && pageVisibility > 0.01f) {
@@ -2904,12 +2898,6 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
         if (lastOverlayInteractive && !isOverlayInteractive()) {
             lastOverlayInteractive = false;
             ((GolGolWallpaperService) context).updateOverlay(false, 0, 0, 0);
-        }
-
-        if (context instanceof GolGolWallpaperService
-                && ((GolGolWallpaperService) context).isShortcutActive()) {
-            updateShortcutVisibility((GolGolWallpaperService) context, delta);
-            return;
         }
 
         if (isLockScreenShowing()) {
@@ -3593,79 +3581,41 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
 
     public boolean isOverlayInteractive() {
         return context instanceof GolGolWallpaperService
-                && !((GolGolWallpaperService) context).usesPopupOnHomeScreen()
                 && LauncherStateService.LauncherState.homeConfirmed
                 && allowsWallpaperTap(((GolGolWallpaperService) context).getHomeWindowEpoch());
     }
 
-    private void updateShortcutVisibility(GolGolWallpaperService wallpaper, float delta) {
-        int reportedPage = LauncherStateService.LauncherState.homeConfirmed
-                ? LauncherStateService.LauncherState.page : 0;
-        float offsetPage = xOffsetStep > 0f ? currentXOffset / xOffsetStep : Float.NaN;
-        if (renderedShortcutSession != wallpaper.getShortcutSession()) {
-            renderedShortcutSession = wallpaper.getShortcutSession();
-            shortcutOffsetPage = offsetPage;
-            shortcutLastOffset = offsetPage;
-            shortcutDrawerGesture = false;
-            shortcutZoomObserved = false;
-            shortcutReportedPage = reportedPage;
-            shortcutPageDelta = 0;
-            shortcutOpenPending = true;
-            shortcutOpening = 0f;
+    private void applyHomeReveal(float delta) {
+        if (activityMode || isPreviewMode || isLockScreenShowing()
+                || !(context instanceof GolGolWallpaperService)) return;
+        GolGolWallpaperService wallpaper = (GolGolWallpaperService) context;
+        long generation = wallpaper.getHomeRevealGeneration();
+        if (renderedHomeReveal != generation) {
+            renderedHomeReveal = generation;
+            homeReveal = 0f;
         }
-        if (!Float.isNaN(offsetPage) && !Float.isNaN(shortcutOffsetPage)
-                && (Float.isNaN(shortcutLastOffset)
-                        || Math.abs(offsetPage - shortcutLastOffset) > .01f)) {
-            shortcutLastOffset = offsetPage;
-            shortcutPageDelta = Math.round(offsetPage - shortcutOffsetPage);
+        // Use the interactive preview's grow-in curve, beginning on a visible home frame.
+        returnScaleFactor *= homeReveal;
+        returnAlphaFactor *= homeReveal;
+        if (wallpaper.shouldShowSphere() && pageVisibility > .01f && isHomeWorkspaceVisible(wallpaper)) {
+            homeReveal = MathUtils.lerp(homeReveal, 1f, Math.min(.5f, delta * 10f));
+            if (homeReveal > .995f) homeReveal = 1f;
         }
-        float distance = Math.abs(shortcutPageDelta);
-        if (reportedPage > 0 && shortcutReportedPage > 0) {
-            distance = Math.abs(reportedPage - shortcutReportedPage);
-        }
-        if (!WallpaperTapPolicy.isWorkspaceZoom(wallpaperZoom)) {
-            shortcutZoomObserved = true;
-            shortcutDrawerGesture = false;
-        }
-        boolean onWorkspace = wallpaper.isHomeWallpaperVisible() && wallpaper.shouldShowSphere()
-                && WallpaperTapPolicy.isWorkspaceZoom(wallpaperZoom) && !isA11yDrawerOpenFresh()
-                && !(LauncherStateService.LauncherState.serviceConnected
-                        && LauncherStateService.LauncherState.systemUiVisible);
-        if (!onWorkspace || shortcutDrawerGesture || distance >= .5f) {
-            pageVisibility = 0f;
-            return;
-        }
-        if (shortcutOpenPending) {
-            shortcutOpenPending = false;
-        } else {
-            shortcutOpening = Math.min(1f, shortcutOpening + Math.min(delta, .05f) / .48f);
-        }
-        pageVisibility = 1f - (1f - shortcutOpening) * (1f - shortcutOpening);
     }
 
-    void onShortcutPageSwipe(long session, float dx, float dy, float duration) {
-        GolGolWallpaperService wallpaper = (GolGolWallpaperService) context;
-        if (!wallpaper.isShortcutActive() || session != renderedShortcutSession
-                || session != wallpaper.getShortcutSession() || !WallpaperTapPolicy.isWorkspaceZoom(wallpaperZoom)
-                || isA11yDrawerOpenFresh()) return;
-        float width = Gdx.graphics.getWidth();
-        if (!shortcutZoomObserved && Math.abs(dy) >= Gdx.graphics.getHeight() * .15f
-                && Math.abs(dy) > 1.5f * Math.abs(dx)) {
-            shortcutDrawerGesture = dy < 0f;
-            return;
-        }
-        if (shortcutDrawerGesture || Math.abs(dx) <= 1.5f * Math.abs(dy)
-                || (Math.abs(dx) < width * .30f
-                && (Math.abs(dx) < width * .04f || Math.abs(dx) / duration < 1200f))) return;
-        shortcutPageDelta += dx < 0f ? 1 : -1;
+    private boolean isHomeWorkspaceVisible(GolGolWallpaperService wallpaper) {
+        return wallpaper.isHomeWallpaperVisible() && WallpaperTapPolicy.isWorkspaceZoom(wallpaperZoom)
+                && !isA11yDrawerOpenFresh()
+                && !(LauncherStateService.LauncherState.serviceConnected
+                        && LauncherStateService.LauncherState.systemUiVisible);
     }
 
     private boolean allowsWallpaperTap(long windowEpoch) {
         if (isPreviewMode
-                || pageVisibility < .8f || returnAnim < .8f || !WallpaperTapPolicy.isWorkspaceZoom(wallpaperZoom)
+                || pageVisibility < .8f || returnAnim < .8f || homeReveal < .8f
                 || !(context instanceof GolGolWallpaperService)) return false;
         GolGolWallpaperService wallpaper = (GolGolWallpaperService) context;
-        return wallpaper.isHomeWallpaperVisible() && wallpaper.shouldShowSphere()
+        return isHomeWorkspaceVisible(wallpaper) && wallpaper.shouldShowSphere()
                 && wallpaper.isDisplayInteractive()
                 && !wallpaper.isLockScreenShowing() && wallpaper.getHomeWindowEpoch() == windowEpoch;
     }
@@ -3845,7 +3795,6 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
             // The launcher will re-send the correct value if still zoomed; until then
             // assume home-screen view (zoom = 0) so direct-tap works immediately.
             wallpaperZoom = 0f;
-            shortcutDrawerGesture = false;
 
             // ─── Re-anchor dead-reckoning page counter on every visibility regain ──
             // Every return to the home screen (from lock, recents, or any app) is a

@@ -47,30 +47,27 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
     private KeyguardManager keyguard;
     private PowerManager power;
     private volatile boolean sphereEnabled;
-    private volatile boolean popupOnly;
-    private volatile boolean shortcutActive;
-    private volatile long shortcutSession;
-    private static GolGolWallpaperService runningService;
+    private volatile long homeRevealGeneration = 1;
     private boolean batterySaver;
     private int targetFps = 120;
     private long lastTouchUptime = -TOUCH_BOOST_MS;
     private WallpaperRenderMode renderMode = WallpaperRenderMode.STOPPED;
     private final SharedPreferences.OnSharedPreferenceChangeListener motionPreferences = (settings, key) -> {
         if (PREF_LOCK_SCREEN_MOTION.equals(key) || "pref_permanent_sphere_enabled".equals(key)
-                || "pref_target_fps".equals(key) || PopUpSphereWidget.PREF_POPUP_ONLY.equals(key)) {
+                || "pref_target_fps".equals(key)) {
             readMotionPreferences();
-            if (!popupOnly) clearShortcutSession();
             updateRenderMode();
         }
     };
     private final Runnable screenStateCheck = this::refreshScreenState;
     private final BroadcastReceiver screenEvents = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) clearShortcutSession();
+            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) homeRevealGeneration++;
             refreshScreenState();
             updateRenderMode();
             wallpaperHandler.removeCallbacks(screenStateCheck);
-            if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
+            if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())
+                    || Intent.ACTION_USER_PRESENT.equals(intent.getAction())) {
                 // Some devices report the keyguard after the display wakes.
                 wallpaperHandler.postDelayed(screenStateCheck, 180);
                 wallpaperHandler.postDelayed(screenStateCheck, 700);
@@ -135,55 +132,15 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         return lockMotionEnabled;
     }
 
-    boolean usesPopupOnHomeScreen() {
-        return popupOnly;
-    }
-
-    boolean isShortcutActive() {
-        return popupOnly && shortcutActive;
-    }
-
-    long getShortcutSession() {
-        return shortcutSession;
+    long getHomeRevealGeneration() {
+        return homeRevealGeneration;
     }
 
     boolean shouldShowSphere() {
-        return !isActivityActive && (popupOnly
-                ? shortcutActive && !lockScreenShowing && displayInteractive
-                : sphereEnabled);
-    }
-
-    static boolean activateShortcut(Context context, int id) {
-        GolGolWallpaperService service = runningService;
-        if (service == null) return false;
-        if (!service.isHomeWallpaperVisible()) {
-            android.app.WallpaperInfo wallpaper = android.app.WallpaperManager.getInstance(context).getWallpaperInfo();
-            if (wallpaper == null || !new android.content.ComponentName(context, GolGolWallpaperService.class)
-                    .equals(wallpaper.getComponent())) return false;
-        }
-        service.refreshScreenState();
-        if (!service.displayInteractive || service.lockScreenShowing) return true;
-        PopUpSphereWidget.usePopupOnHomeScreen(context);
-        if (!service.shortcutActive) {
-            service.shortcutSession++;
-            service.lastTouchUptime = SystemClock.uptimeMillis();
-        }
-        service.shortcutActive = true;
-        PopUpSphereWidget.setOpenWidget(context, id);
-        service.homeWindowEpoch++;
-        service.updateRenderMode();
-        return true;
-    }
-
-    private void clearShortcutSession() {
-        if (!shortcutActive) return;
-        shortcutActive = false;
-        homeWindowEpoch++;
-        PopUpSphereWidget.setOpenWidget(this, android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID);
+        return sphereEnabled && !isActivityActive && displayInteractive;
     }
 
     private void readMotionPreferences() {
-        popupOnly = prefs.getBoolean(PopUpSphereWidget.PREF_POPUP_ONLY, false);
         lockMotionEnabled = prefs.getBoolean(PREF_LOCK_SCREEN_MOTION, false);
         sphereEnabled = prefs.getBoolean("pref_permanent_sphere_enabled", false);
         try {
@@ -212,11 +169,11 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         boolean saving = power != null && power.isPowerSaveMode();
         if (locked == lockScreenShowing && interactive == displayInteractive && saving == batterySaver) return;
         batterySaver = saving;
+        if (locked && !lockScreenShowing) homeRevealGeneration++;
         lockScreenShowing = locked;
         displayInteractive = interactive;
         homeWindowEpoch++;
         if (locked || !interactive) {
-            clearShortcutSession();
             removeOverlay();
         }
         updateRenderMode();
@@ -246,6 +203,10 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         super.onCreate();
         bypassHiddenApiRestrictions();
         prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this);
+        if (prefs.getBoolean("pref_popup_only", false)) {
+            prefs.edit().remove("pref_popup_only")
+                    .putBoolean("pref_permanent_sphere_enabled", true).apply();
+        }
         readMotionPreferences();
         prefs.registerOnSharedPreferenceChangeListener(motionPreferences);
         keyguard = getSystemService(KeyguardManager.class);
@@ -256,16 +217,12 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         filter.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
         androidx.core.content.ContextCompat.registerReceiver(this, screenEvents, filter,
                 androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
-        runningService = this;
-        PopUpSphereWidget.refresh(this);
         refreshScreenState();
         getApplication().registerActivityLifecycleCallbacks(activityCallbacks);
     }
 
     @Override
     public void onDestroy() {
-        if (runningService == this) runningService = null;
-        clearShortcutSession();
         getApplication().unregisterActivityLifecycleCallbacks(activityCallbacks);
         unregisterReceiver(screenEvents);
         wallpaperHandler.removeCallbacks(screenStateCheck);
@@ -297,9 +254,6 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         private final int touchSlop = ViewConfiguration.get(GolGolWallpaperService.this).getScaledTouchSlop();
         private final WallpaperTapPolicy taps = new WallpaperTapPolicy(touchSlop);
         private float lastZoom;
-        private long shortcutSwipeSession;
-        private float shortcutDownX, shortcutDownY;
-        private boolean trackingShortcutSwipe;
         private long dragEpoch = -1;
         private float dragStartX, dragStartY, lastDragX, lastDragY, dragX, dragY;
         private boolean trackingLockDrag;
@@ -375,7 +329,6 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
                 int action = event.getActionMasked();
                 if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE
                         || action == MotionEvent.ACTION_UP) lastTouchUptime = SystemClock.uptimeMillis();
-                trackShortcutSwipe(event, action);
                 switch (action) {
                     case MotionEvent.ACTION_DOWN:
                         taps.down(event.getX(), event.getY());
@@ -396,31 +349,6 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
                 }
             }
             super.onTouchEvent(event);
-        }
-
-        private void trackShortcutSwipe(MotionEvent event, int action) {
-            if (!isShortcutActive() || !WallpaperTapPolicy.isWorkspaceZoom(lastZoom)) {
-                trackingShortcutSwipe = false;
-                return;
-            }
-            if (action == MotionEvent.ACTION_DOWN) {
-                trackingShortcutSwipe = true;
-                shortcutSwipeSession = shortcutSession;
-                shortcutDownX = event.getX();
-                shortcutDownY = event.getY();
-            } else if (action == MotionEvent.ACTION_UP && trackingShortcutSwipe) {
-                trackingShortcutSwipe = false;
-                if (shortcutSwipeSession != shortcutSession || app == null
-                        || !(app.getApplicationListener() instanceof SphereEngine)) return;
-                SphereEngine sphere = (SphereEngine) app.getApplicationListener();
-                float dx = event.getX() - shortcutDownX;
-                float dy = event.getY() - shortcutDownY;
-                float duration = Math.max(1L, event.getEventTime() - event.getDownTime()) / 1000f;
-                long session = shortcutSwipeSession;
-                app.postRunnable(() -> sphere.onShortcutPageSwipe(session, dx, dy, duration));
-            } else if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
-                trackingShortcutSwipe = false;
-            }
         }
 
         private void handleLockDrag(MotionEvent event) {

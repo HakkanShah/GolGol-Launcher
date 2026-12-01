@@ -1,12 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="setup_heading">Set up your home screen</string>
-    <string name="setup_apply_wallpaper">Set up the shortcut</string>
-    <string name="setup_wallpaper_hint">Apply the GolGol wallpaper in Android. Then come back to add the shortcut.</string>
-    <string name="setup_add_shortcut">Add shortcut to home</string>
-    <string name="setup_shortcut_ready">Tap the shortcut on your home screen to open the sphere.</string>
-    <string name="setup_always_visible">Keep the sphere visible</string>
+    <string name="setup_wallpaper_hint">Apply the GolGol wallpaper once. The sphere opens when you unlock your phone and return home.</string>
     <string name="setup_customize">Customize apps, look and motion</string>
     <string name="setup_hide_customize">Hide customization</string>
-    <string name="setup_pin_hint">Confirm where to place the shortcut on your home screen.</string>
 </resources>

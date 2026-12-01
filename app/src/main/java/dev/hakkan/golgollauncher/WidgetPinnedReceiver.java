@@ -14,11 +14,6 @@ public class WidgetPinnedReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         if (intent == null || context == null) return;
-        if (PopUpSphereWidget.ACTION_PINNED.equals(intent.getAction())) {
-            PopUpSphereWidget.usePopupOnHomeScreen(context);
-            return;
-        }
-        
         int widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
         String groupName = intent.getStringExtra(EXTRA_GROUP_NAME);
         

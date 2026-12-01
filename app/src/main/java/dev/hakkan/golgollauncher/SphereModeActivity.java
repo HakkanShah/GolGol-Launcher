@@ -54,15 +54,12 @@ public class SphereModeActivity extends AndroidApplication {
     
     private SphereEngine sphereEngine;
     private boolean pendingOpenHaptic = false;
-    private int popupWidgetId = android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID;
-    private int hiddenPopupWidget = android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID;
     private boolean collectionWidgetsHidden;
     private boolean resumed;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        popupWidgetId = PopUpSphereWidget.validWidgetId(this, getIntent());
 
         android.content.SharedPreferences prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this);
         // No window-level FLAG_BLUR_BEHIND here.
@@ -73,8 +70,7 @@ public class SphereModeActivity extends AndroidApplication {
         // every pixel including display cutouts.
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
 
-        // Keep screen on while Sphere Mode is open.
-        updateKeepScreenOn();
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         // ─── libGDX initialization ────────────────────────────────────────
         // Mirror GolGolWallpaperService's config: no sensors, depth 16, rgba8888,
@@ -96,7 +92,7 @@ public class SphereModeActivity extends AndroidApplication {
         if (groupName == null) {
             groupName = getIntent().getStringExtra("widget_name");
         }
-        if (groupName != null || popupWidgetId != android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID) {
+        if (groupName != null) {
             pendingOpenHaptic = true;
         }
 
@@ -233,8 +229,6 @@ public class SphereModeActivity extends AndroidApplication {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        popupWidgetId = PopUpSphereWidget.validWidgetId(this, intent);
-        updateKeepScreenOn();
         if (resumed) hideSourceWidget();
         
         // If the activity was already running and another widget was clicked,
@@ -276,31 +270,14 @@ public class SphereModeActivity extends AndroidApplication {
         super.onPause();
     }
 
-    private void updateKeepScreenOn() {
-        if (popupWidgetId == android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID) {
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        } else {
-            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        }
-    }
-
     private void hideSourceWidget() {
-        restoreSourceWidget();
-        if (popupWidgetId != android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID) {
-            PopUpSphereWidget.usePopupOnHomeScreen(this);
-            PopUpSphereWidget.setOpenWidget(this, popupWidgetId);
-            hiddenPopupWidget = popupWidgetId;
-        } else {
+        if (!collectionWidgetsHidden) {
             sendWidgetVisibility("dev.hakkan.golgollauncher.WIDGET_HIDE");
             collectionWidgetsHidden = true;
         }
     }
 
     private void restoreSourceWidget() {
-        if (hiddenPopupWidget != android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID) {
-            PopUpSphereWidget.setOpenWidget(this, android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID);
-            hiddenPopupWidget = android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID;
-        }
         if (collectionWidgetsHidden) {
             sendWidgetVisibility("dev.hakkan.golgollauncher.WIDGET_SHOW");
             collectionWidgetsHidden = false;

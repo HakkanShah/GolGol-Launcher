@@ -23,7 +23,7 @@
                     android:text="@string/setup_heading"
                     android:textAppearance="?attr/textAppearanceTitleMedium" />
                 <TextView
-                    android:id="@+id/setup_hint"
+                    android:text="@string/setup_wallpaper_hint"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
@@ -31,17 +31,11 @@
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:textAppearance="?attr/textAppearanceBodyMedium" />
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_pin_sphere_shortcut"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:minHeight="48dp" />
-                <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_preview_apply"
-                    style="@style/Widget.Material3.Button.TextButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:minHeight="48dp"
-                    android:text="@string/setup_always_visible" />
+                    android:text="@string/sphere_preview_apply" />
             </LinearLayout>
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/setup_customize"
