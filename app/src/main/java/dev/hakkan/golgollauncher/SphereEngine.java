@@ -2883,7 +2883,9 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
 
         if (activityMode) {
             targetVisibility = fanOutPending ? 0f : 1f;
-            pageVisibility = MathUtils.lerp(pageVisibility, targetVisibility, delta * (fanOutPending ? 15f : 10f));
+            pageVisibility = fanOutPending
+                    ? MathUtils.lerp(pageVisibility, targetVisibility, delta * 15f)
+                    : advanceOpening(pageVisibility, delta);
             if (dbg) logVisDebug("ACTIVITY", targetVisibility);
             
             if (fanOutPending && pageVisibility < 0.02f && !finishRequested
@@ -3594,13 +3596,15 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
             renderedHomeReveal = generation;
             homeReveal = 0f;
         }
-        // Use the interactive preview's grow-in curve, beginning on a visible home frame.
+        if (wallpaper.shouldShowSphere() && pageVisibility > .01f && isHomeWorkspaceVisible(wallpaper)) {
+            homeReveal = advanceOpening(homeReveal, delta);
+        }
         returnScaleFactor *= homeReveal;
         returnAlphaFactor *= homeReveal;
-        if (wallpaper.shouldShowSphere() && pageVisibility > .01f && isHomeWorkspaceVisible(wallpaper)) {
-            homeReveal = MathUtils.lerp(homeReveal, 1f, Math.min(.5f, delta * 10f));
-            if (homeReveal > .995f) homeReveal = 1f;
-        }
+    }
+
+    private static float advanceOpening(float visibility, float delta) {
+        return MathUtils.lerp(visibility, 1f, Math.min(1f, delta * 10f));
     }
 
     private boolean isHomeWorkspaceVisible(GolGolWallpaperService wallpaper) {

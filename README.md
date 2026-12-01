@@ -22,7 +22,7 @@ Put your favorite apps on a 3D sphere. Spin it to browse, tap an icon to open it
 
 ## Download and updates
 
-Download the APK from the [latest GitHub release](https://github.com/HakkanShah/GolGol-Launcher/releases/latest). Starting with v3.5.0, open GolGol Launcher to check automatically for new stable releases, or go to **Settings → Check for updates**. Android asks you to confirm installation.
+Download the APK from the [latest GitHub release](https://github.com/HakkanShah/GolGol-Launcher/releases/latest). Starting with v3.5.0, GolGol checks for stable releases when you open the app and shows a download prompt when an update is available. To check immediately, go to **Settings → Check for updates**. Android asks you to confirm installation.
 
 ## Build and install
 

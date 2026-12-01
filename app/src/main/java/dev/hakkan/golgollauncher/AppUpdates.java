@@ -34,7 +34,8 @@ import javax.net.ssl.HttpsURLConnection;
 
 final class AppUpdates {
     private static final String REPOSITORY = "HakkanShah/GolGol-Launcher";
-    private static final long CHECK_INTERVAL = 6 * 60 * 60 * 1000L;
+    private static final long CHECK_INTERVAL = 15 * 60 * 1000L;
+    private static final long REMINDER_INTERVAL = 24 * 60 * 60 * 1000L;
     private static final long MAX_APK_BYTES = 100 * 1024 * 1024L;
 
     private final LiveWallpaperSettings activity;
@@ -43,6 +44,7 @@ final class AppUpdates {
     private final ActivityResultLauncher<Intent> sourceSettings;
     private final File apk;
     private boolean busy;
+    private long lastAutomaticAttempt;
     private com.google.android.material.progressindicator.LinearProgressIndicator progress;
     private Runnable pendingResult;
     private androidx.appcompat.app.AlertDialog dialog;
@@ -72,8 +74,14 @@ final class AppUpdates {
     void check(boolean manual) {
         if (busy || (dialog != null && dialog.isShowing())) return;
         long elapsed = System.currentTimeMillis() - preferences.getLong("last_check", 0);
-        if (!manual && elapsed >= 0 && elapsed < CHECK_INTERVAL) return;
-        if (manual) showProgress(R.string.update_checking, true);
+        if (!manual) {
+            long now = android.os.SystemClock.elapsedRealtime();
+            if ((elapsed >= 0 && elapsed < CHECK_INTERVAL)
+                    || (lastAutomaticAttempt != 0 && now - lastAutomaticAttempt < CHECK_INTERVAL)) return;
+            lastAutomaticAttempt = now;
+        } else {
+            showProgress(R.string.update_checking, true);
+        }
         run(() -> {
             JSONObject release = readRelease();
             String tag = release.getString("tag_name");
@@ -98,7 +106,14 @@ final class AppUpdates {
                 long size = asset.optLong("size");
                 if (!url.equals(asset.optString("browser_download_url"))
                         || !digest.matches("sha256:[0-9a-f]{64}") || size <= 0 || size > MAX_APK_BYTES) continue;
-                deliver(() -> offer(tag, url, digest, size));
+                deliver(() -> {
+                    long now = System.currentTimeMillis();
+                    preferences.edit().putLong("last_check", now).apply();
+                    long dismissedAt = preferences.getLong("update_dismissed_at", 0);
+                    boolean dismissedRecently = tag.equals(preferences.getString("update_dismissed_tag", ""))
+                            && now >= dismissedAt && now - dismissedAt < REMINDER_INTERVAL;
+                    if (manual || !dismissedRecently) offer(tag, url, digest, size);
+                });
                 return;
             }
             throw new IOException("Missing verified update APK");
@@ -106,12 +121,12 @@ final class AppUpdates {
     }
 
     private void offer(String tag, String url, String digest, long size) {
-        preferences.edit().putLong("last_check", System.currentTimeMillis()).apply();
         dialog = new MaterialAlertDialogBuilder(activity)
                 .setTitle(activity.getString(R.string.update_available, tag.substring(1)))
                 .setMessage(activity.getString(R.string.update_details,
                         android.text.format.Formatter.formatShortFileSize(activity, size)))
-                .setNegativeButton(R.string.update_later, null)
+                .setNegativeButton(R.string.update_later, (d, which) -> deferReminder(tag))
+                .setOnCancelListener(d -> deferReminder(tag))
                 .setPositiveButton(R.string.update_download, (d, which) -> {
                     showProgress(R.string.update_downloading, false);
                     run(() -> {
@@ -119,6 +134,13 @@ final class AppUpdates {
                         deliver(this::showInstallReady);
                     }, R.string.update_download_failed);
                 }).show();
+    }
+
+    private void deferReminder(String tag) {
+        preferences.edit()
+                .putString("update_dismissed_tag", tag)
+                .putLong("update_dismissed_at", System.currentTimeMillis())
+                .apply();
     }
 
     private void showProgress(int title, boolean indeterminate) {

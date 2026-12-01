@@ -257,7 +257,11 @@ public class PermanentSphereFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
-        updateWallpaperSetup(requireView());
+        View view = requireView();
+        updateWallpaperSetup(view);
+        view.postDelayed(() -> {
+            if (isResumed() && getView() == view) updateWallpaperSetup(view);
+        }, 450);
         MaterialSwitch visibility = requireView().findViewById(R.id.switch_permanent_sphere);
         visibility.setChecked(isLiveSphereShownOnHome());
         TextView dragStatus = requireView().findViewById(R.id.lock_screen_drag_status);
@@ -371,8 +375,11 @@ public class PermanentSphereFragment extends Fragment {
         WallpaperManager manager = WallpaperManager.getInstance(context);
         android.app.WallpaperInfo wallpaper = android.os.Build.VERSION.SDK_INT >= 34
                 ? manager.getWallpaperInfo(WallpaperManager.FLAG_SYSTEM) : manager.getWallpaperInfo();
+        int currentId = manager.getWallpaperId(WallpaperManager.FLAG_SYSTEM);
         boolean applied = wallpaper != null
-                && new ComponentName(context, GolGolWallpaperService.class).equals(wallpaper.getComponent());
+                ? new ComponentName(context, GolGolWallpaperService.class).equals(wallpaper.getComponent())
+                : currentId > 0
+                        && currentId == prefs.getInt(GolGolWallpaperService.PREF_CONFIRMED_HOME_WALLPAPER_ID, 0);
         TextView heading = view.findViewById(R.id.setup_heading);
         TextView hint = view.findViewById(R.id.setup_hint);
         heading.setText(applied ? R.string.setup_wallpaper_applied : R.string.setup_heading);

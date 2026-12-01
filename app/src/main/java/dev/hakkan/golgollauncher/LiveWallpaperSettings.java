@@ -92,13 +92,8 @@ public class LiveWallpaperSettings extends AppCompatActivity {
 
     @androidx.annotation.RequiresApi(31)
     private void animateLaunchSplash() {
-        getSplashScreen().setOnExitAnimationListener(splash -> {
-            View globe = splash.getIconView();
-            if (globe != null) {
-                globe.animate().rotation(9f).scaleX(1.10f).scaleY(1.10f).setDuration(160).start();
-            }
-            splash.animate().alpha(0f).setDuration(160).withEndAction(splash::remove).start();
-        });
+        getSplashScreen().setOnExitAnimationListener(splash ->
+                splash.animate().alpha(0f).setDuration(90).withEndAction(splash::remove).start());
     }
 
     @Override

@@ -46,6 +46,7 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
     private GolGolWallpaperEngine visiblePreviewEngine;
     private KeyguardManager keyguard;
     private PowerManager power;
+    public static final String PREF_CONFIRMED_HOME_WALLPAPER_ID = "confirmed_golgol_home_wallpaper_id";
     private volatile boolean sphereEnabled;
     private volatile long homeRevealGeneration = 1;
     private boolean batterySaver;
@@ -305,6 +306,7 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
             if (isPreview() && visible) visiblePreviewEngine = this;
             else if (visiblePreviewEngine == this) visiblePreviewEngine = null;
             if (!isPreview() && visible && visibleHomeEngine != this) {
+                recordHomeWallpaper();
                 visibleHomeEngine = this;
                 homeWindowEpoch++;
                 taps.cancel(SystemClock.uptimeMillis());
@@ -335,9 +337,27 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
             super.onDestroy();
         }
 
+        private void recordHomeWallpaper() {
+            if (isPreview() || (android.os.Build.VERSION.SDK_INT >= 34
+                    && (getWallpaperFlags() & android.app.WallpaperManager.FLAG_SYSTEM) == 0)) return;
+            android.app.WallpaperManager manager =
+                    android.app.WallpaperManager.getInstance(GolGolWallpaperService.this);
+            int id = manager.getWallpaperId(android.app.WallpaperManager.FLAG_SYSTEM);
+            if (id > 0 && prefs.getInt(PREF_CONFIRMED_HOME_WALLPAPER_ID, 0) != id) {
+                prefs.edit().putInt(PREF_CONFIRMED_HOME_WALLPAPER_ID, id).apply();
+            }
+        }
+
+        @Override
+        public void onWallpaperFlagsChanged(int flags) {
+            super.onWallpaperFlagsChanged(flags);
+            recordHomeWallpaper();
+        }
+
         @Override
         public void onSurfaceChanged(SurfaceHolder holder, int format, int width, int height) {
             super.onSurfaceChanged(holder, format, width, height);
+            recordHomeWallpaper();
             refreshScreenState();
             updateRenderMode();
         }
