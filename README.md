@@ -9,7 +9,7 @@ Put your favorite apps on a 3D sphere. Spin it to browse, tap an icon to open it
 ## Make it yours
 
 - **Live wallpaper** puts the interactive sphere on your home screen. Choose which apps appear, then set its position, icon size, and rotation speed.
-- **Pop-up sphere** uses the GolGol live wallpaper. Tap the home-screen shortcut to show the sphere on every page until you lock your phone.
+- **Pop-up sphere** uses the GolGol live wallpaper. Tap the home-screen shortcut to show the sphere on that page until you lock your phone.
 - **Sphere widgets** let you pin separate collections for things like work, music, or travel. Each collection can have its own icon, background, and layout.
 - **Preferences** lets you choose an installed icon pack, set a frame-rate target, and toggle haptic feedback.
 

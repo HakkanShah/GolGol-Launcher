@@ -219,5 +219,5 @@
     <string name="lock_drag_not_received">Last lock-screen visit: no drag received.</string>
     <string name="popup_widget_name">GolGol Pop-up Sphere</string>
     <string name="popup_wallpaper_setup">Apply the GolGol live wallpaper, then tap the shortcut again.</string>
-    <string name="popup_widget_description">Tap to show the sphere across your home screens until you lock your phone.</string>
+    <string name="popup_widget_description">Tap to show the sphere on this home page until you lock your phone.</string>
 </resources>

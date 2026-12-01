@@ -49,6 +49,7 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
     private volatile boolean sphereEnabled;
     private volatile boolean popupOnly;
     private volatile boolean shortcutActive;
+    private volatile long shortcutSession;
     private static GolGolWallpaperService runningService;
     private boolean batterySaver;
     private int targetFps = 120;
@@ -142,6 +143,10 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         return popupOnly && shortcutActive;
     }
 
+    long getShortcutSession() {
+        return shortcutSession;
+    }
+
     boolean shouldShowSphere() {
         return !isActivityActive && (popupOnly
                 ? shortcutActive && !lockScreenShowing && displayInteractive
@@ -159,11 +164,7 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         service.refreshScreenState();
         if (!service.displayInteractive || service.lockScreenShowing) return true;
         PopUpSphereWidget.usePopupOnHomeScreen(context);
-        if (!service.shortcutActive && service.app != null
-                && service.app.getApplicationListener() instanceof SphereEngine) {
-            SphereEngine sphere = (SphereEngine) service.app.getApplicationListener();
-            service.app.postRunnable(sphere::animateShortcutOpen);
-        }
+        if (!service.shortcutActive) service.shortcutSession++;
         service.shortcutActive = true;
         PopUpSphereWidget.setOpenWidget(context, id);
         service.homeWindowEpoch++;
@@ -293,6 +294,9 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         private final int touchSlop = ViewConfiguration.get(GolGolWallpaperService.this).getScaledTouchSlop();
         private final WallpaperTapPolicy taps = new WallpaperTapPolicy(touchSlop);
         private float lastZoom;
+        private long shortcutSwipeSession;
+        private float shortcutDownX, shortcutDownY;
+        private boolean trackingShortcutSwipe;
         private long dragEpoch = -1;
         private float dragStartX, dragStartY, lastDragX, lastDragY, dragX, dragY;
         private boolean trackingLockDrag;
@@ -368,6 +372,7 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
                 int action = event.getActionMasked();
                 if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE
                         || action == MotionEvent.ACTION_UP) lastTouchUptime = SystemClock.uptimeMillis();
+                trackShortcutSwipe(event, action);
                 switch (action) {
                     case MotionEvent.ACTION_DOWN:
                         taps.down(event.getX(), event.getY());
@@ -388,6 +393,31 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
                 }
             }
             super.onTouchEvent(event);
+        }
+
+        private void trackShortcutSwipe(MotionEvent event, int action) {
+            if (!isShortcutActive() || !WallpaperTapPolicy.isWorkspaceZoom(lastZoom)) {
+                trackingShortcutSwipe = false;
+                return;
+            }
+            if (action == MotionEvent.ACTION_DOWN) {
+                trackingShortcutSwipe = true;
+                shortcutSwipeSession = shortcutSession;
+                shortcutDownX = event.getX();
+                shortcutDownY = event.getY();
+            } else if (action == MotionEvent.ACTION_UP && trackingShortcutSwipe) {
+                trackingShortcutSwipe = false;
+                if (shortcutSwipeSession != shortcutSession || app == null
+                        || !(app.getApplicationListener() instanceof SphereEngine)) return;
+                SphereEngine sphere = (SphereEngine) app.getApplicationListener();
+                float dx = event.getX() - shortcutDownX;
+                float dy = event.getY() - shortcutDownY;
+                float duration = Math.max(1L, event.getEventTime() - event.getDownTime()) / 1000f;
+                long session = shortcutSwipeSession;
+                app.postRunnable(() -> sphere.onShortcutPageSwipe(session, dx, dy, duration));
+            } else if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
+                trackingShortcutSwipe = false;
+            }
         }
 
         private void handleLockDrag(MotionEvent event) {

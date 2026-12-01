@@ -43,6 +43,7 @@ final class AppUpdates {
     private final ActivityResultLauncher<Intent> sourceSettings;
     private final File apk;
     private boolean busy;
+    private com.google.android.material.progressindicator.LinearProgressIndicator progress;
     private Runnable pendingResult;
     private androidx.appcompat.app.AlertDialog dialog;
 
@@ -72,7 +73,7 @@ final class AppUpdates {
         if (busy || (dialog != null && dialog.isShowing())) return;
         long elapsed = System.currentTimeMillis() - preferences.getLong("last_check", 0);
         if (!manual && elapsed >= 0 && elapsed < CHECK_INTERVAL) return;
-        if (manual) message(R.string.update_checking);
+        if (manual) showProgress(R.string.update_checking, true);
         run(() -> {
             JSONObject release = readRelease();
             String tag = release.getString("tag_name");
@@ -81,7 +82,7 @@ final class AppUpdates {
                     || !isNewer(tag, installed.versionName)) {
                 deliver(() -> {
                     preferences.edit().putLong("last_check", System.currentTimeMillis()).apply();
-                    if (manual) message(R.string.update_current);
+                    if (manual) showStatus(R.string.update_check, R.string.update_current);
                 });
                 return;
             }
@@ -108,15 +109,44 @@ final class AppUpdates {
         preferences.edit().putLong("last_check", System.currentTimeMillis()).apply();
         dialog = new MaterialAlertDialogBuilder(activity)
                 .setTitle(activity.getString(R.string.update_available, tag.substring(1)))
-                .setMessage(R.string.update_description)
+                .setMessage(activity.getString(R.string.update_details,
+                        android.text.format.Formatter.formatShortFileSize(activity, size)))
                 .setNegativeButton(R.string.update_later, null)
                 .setPositiveButton(R.string.update_download, (d, which) -> {
-                    message(R.string.update_downloading);
+                    showProgress(R.string.update_downloading, false);
                     run(() -> {
                         download(url, digest, size);
-                        deliver(this::install);
+                        deliver(this::showInstallReady);
                     }, R.string.update_download_failed);
                 }).show();
+    }
+
+    private void showProgress(int title, boolean indeterminate) {
+        android.view.View content = activity.getLayoutInflater().inflate(R.layout.dialog_update_progress, null);
+        progress = content.findViewById(R.id.update_progress);
+        progress.setIndeterminate(indeterminate);
+        dialog = new MaterialAlertDialogBuilder(activity)
+                .setTitle(title)
+                .setView(content)
+                .setCancelable(false)
+                .show();
+    }
+
+    private void showInstallReady() {
+        dialog = new MaterialAlertDialogBuilder(activity)
+                .setTitle(R.string.update_ready)
+                .setMessage(R.string.update_description)
+                .setNegativeButton(R.string.update_later, null)
+                .setPositiveButton(R.string.update_install, (d, which) -> install())
+                .show();
+    }
+
+    private void showStatus(int title, int body) {
+        dialog = new MaterialAlertDialogBuilder(activity)
+                .setTitle(title)
+                .setMessage(body)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
     }
 
     private void download(String url, String digest, long size) throws Exception {
@@ -130,6 +160,7 @@ final class AppUpdates {
             connection = open(url, "application/octet-stream");
             MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
             long written = 0;
+            int lastPercent = 0;
             try (InputStream input = connection.getInputStream();
                  FileOutputStream output = new FileOutputStream(partial)) {
                 byte[] buffer = new byte[32 * 1024];
@@ -141,6 +172,13 @@ final class AppUpdates {
                     }
                     output.write(buffer, 0, count);
                     sha256.update(buffer, 0, count);
+                    int percent = (int) (99L * written / size);
+                    if (percent >= lastPercent + 2) {
+                        lastPercent = percent;
+                        activity.runOnUiThread(() -> {
+                            if (progress != null) progress.setProgressCompat(percent, true);
+                        });
+                    }
                 }
             }
             StringBuilder hash = new StringBuilder("sha256:");
@@ -250,7 +288,7 @@ final class AppUpdates {
             } catch (Exception e) {
                 Log.w("GolGolUpdates", "Update operation failed", e);
                 deliver(() -> {
-                    if (error != 0) message(error);
+                    if (error != 0) showStatus(R.string.update_problem, error);
                 });
             }
         });
@@ -259,6 +297,10 @@ final class AppUpdates {
     private void deliver(Runnable action) {
         activity.runOnUiThread(() -> {
             busy = false;
+            if (progress != null) {
+                progress = null;
+                dialog.dismiss();
+            }
             Lifecycle.State state = activity.getLifecycle().getCurrentState();
             if (state.isAtLeast(Lifecycle.State.RESUMED)) {
                 action.run();

@@ -5,10 +5,14 @@
     <string name="update_current">You have the latest stable version.</string>
     <string name="update_check_failed">Couldn’t check for updates. Try again later.</string>
     <string name="update_available">GolGol Launcher %1$s is available</string>
-    <string name="update_description">Download the update and confirm installation in Android.</string>
+    <string name="update_description">Android will ask you to confirm installation.</string>
     <string name="update_later">Later</string>
-    <string name="update_download">Download update</string>
-    <string name="update_downloading">Downloading and verifying the update…</string>
+    <string name="update_download">Download</string>
+    <string name="update_details">Android update · %1$s</string>
+    <string name="update_ready">Update ready to install</string>
+    <string name="update_install">Install</string>
+    <string name="update_problem">Update couldn’t finish</string>
+    <string name="update_downloading">Downloading update…</string>
     <string name="update_download_failed">Couldn’t download a compatible update. Try again from Settings.</string>
     <string name="update_permission_title">Allow app updates</string>
     <string name="update_permission_message">Allow GolGol Launcher to install apps in Android Settings. Return here to confirm the downloaded update.</string>
