@@ -38,6 +38,9 @@
          This replaces QUERY_ALL_PACKAGES (Play-policy restricted). -->
     <queries>
         <intent>
+            <action android:name="android.service.wallpaper.WallpaperService" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
@@ -103,6 +106,12 @@
              Opens from a sphere widget or from the settings dashboard.
              ═══════════════════════════════════════════════════════════════ -->
         <activity
+            android:name=".SphereShortcutActivity"
+            android:exported="false"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <activity
             android:name=".SphereModeActivity"
             android:label="@string/app_name"
             android:theme="@style/Theme.GolGolLauncher.SphereMode"
@@ -161,6 +170,7 @@
             android:label="@string/popup_widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

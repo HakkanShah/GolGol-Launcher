@@ -44,6 +44,11 @@ public final class PopUpSphereWidget extends AppWidgetProvider {
         }
     }
 
+    @Override public void onReceive(Context context, Intent intent) {
+        super.onReceive(context, intent);
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) refresh(context);
+    }
+
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         for (int id : ids) update(context, manager, id);
     }
@@ -52,7 +57,7 @@ public final class PopUpSphereWidget extends AppWidgetProvider {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_popup_sphere);
         boolean hidden = id == openWidget;
         views.setViewVisibility(R.id.popup_widget_icon, hidden ? View.INVISIBLE : View.VISIBLE);
-        Intent open = new Intent(context, SphereModeActivity.class)
+        Intent open = new Intent(context, SphereShortcutActivity.class)
                 .setAction(Intent.ACTION_VIEW)
                 .putExtra(EXTRA_POPUP_WIDGET_ID, id);
         PendingIntent click = PendingIntent.getActivity(context, id, open,

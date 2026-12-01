@@ -1942,11 +1942,11 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
         }
         if (isLockScreenShowing()) {
             GolGolWallpaperService wallpaper = (GolGolWallpaperService) context;
-            return !permanentSphereEnabled || !wallpaper.isDisplayInteractive()
+            return !wallpaper.shouldShowSphere() || !wallpaper.isDisplayInteractive()
                     || !wallpaper.isLockMotionEnabled();
         }
         if (context instanceof GolGolWallpaperService
-                && ((GolGolWallpaperService) context).usesPopupOnHomeScreen()) return true;
+                && !((GolGolWallpaperService) context).shouldShowSphere()) return true;
         // If an app activity is active, ignore wallpaper touches
         if (GolGolWallpaperService.isActivityActive) {
             return true;
@@ -2642,10 +2642,11 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
             renderBackground();
         }
 
-        boolean popupOnly = context instanceof GolGolWallpaperService
-                && ((GolGolWallpaperService) context).usesPopupOnHomeScreen();
         boolean shouldDrawSphere = activityMode || pinnedGroupName != null
-                || (permanentSphereEnabled && !GolGolWallpaperService.isActivityActive && (locked || !popupOnly));
+                || (isPreviewMode ? permanentSphereEnabled || (context instanceof GolGolWallpaperService
+                        && ((GolGolWallpaperService) context).usesPopupOnHomeScreen())
+                        : context instanceof GolGolWallpaperService
+                        && ((GolGolWallpaperService) context).shouldShowSphere());
 
         // ─── Layer 2: Group Backdrop Meshes ─────────────────────────────
         if (shouldDrawSphere && groupBackdrops != null && groupBackdrops.size > 0 && pageVisibility > 0.01f) {
@@ -2895,7 +2896,8 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
             ((GolGolWallpaperService) context).updateOverlay(false, 0, 0, 0);
         }
 
-        if (isLockScreenShowing()) {
+        if (isLockScreenShowing() || (context instanceof GolGolWallpaperService
+                && ((GolGolWallpaperService) context).isShortcutActive())) {
             pageVisibility = 1f;
             return;
         }
@@ -3576,16 +3578,21 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
 
     public boolean isOverlayInteractive() {
         return context instanceof GolGolWallpaperService
+                && !((GolGolWallpaperService) context).usesPopupOnHomeScreen()
                 && LauncherStateService.LauncherState.homeConfirmed
                 && allowsWallpaperTap(((GolGolWallpaperService) context).getHomeWindowEpoch());
     }
 
+    void animateShortcutOpen() {
+        returnAnim = 0f;
+    }
+
     private boolean allowsWallpaperTap(long windowEpoch) {
-        if (isPreviewMode || GolGolWallpaperService.isActivityActive || !permanentSphereEnabled
+        if (isPreviewMode
                 || pageVisibility < .8f || returnAnim < .8f || !WallpaperTapPolicy.isWorkspaceZoom(wallpaperZoom)
                 || !(context instanceof GolGolWallpaperService)) return false;
         GolGolWallpaperService wallpaper = (GolGolWallpaperService) context;
-        return wallpaper.isHomeWallpaperVisible() && !wallpaper.usesPopupOnHomeScreen()
+        return wallpaper.isHomeWallpaperVisible() && wallpaper.shouldShowSphere()
                 && wallpaper.isDisplayInteractive()
                 && !wallpaper.isLockScreenShowing() && wallpaper.getHomeWindowEpoch() == windowEpoch;
     }
