@@ -164,7 +164,10 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         service.refreshScreenState();
         if (!service.displayInteractive || service.lockScreenShowing) return true;
         PopUpSphereWidget.usePopupOnHomeScreen(context);
-        if (!service.shortcutActive) service.shortcutSession++;
+        if (!service.shortcutActive) {
+            service.shortcutSession++;
+            service.lastTouchUptime = SystemClock.uptimeMillis();
+        }
         service.shortcutActive = true;
         PopUpSphereWidget.setOpenWidget(context, id);
         service.homeWindowEpoch++;

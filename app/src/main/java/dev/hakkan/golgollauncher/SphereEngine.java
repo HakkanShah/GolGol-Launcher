@@ -348,6 +348,9 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
     private float shortcutOffsetPage;
     private int shortcutReportedPage;
     private int shortcutPageDelta;
+    private float shortcutLastOffset;
+    private boolean shortcutDrawerGesture;
+    private boolean shortcutZoomObserved;
     private float shortcutOpening = 1f;
     private boolean shortcutOpenPending;
 
@@ -3602,22 +3605,33 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
         if (renderedShortcutSession != wallpaper.getShortcutSession()) {
             renderedShortcutSession = wallpaper.getShortcutSession();
             shortcutOffsetPage = offsetPage;
+            shortcutLastOffset = offsetPage;
+            shortcutDrawerGesture = false;
+            shortcutZoomObserved = false;
             shortcutReportedPage = reportedPage;
             shortcutPageDelta = 0;
             shortcutOpenPending = true;
             shortcutOpening = 0f;
         }
+        if (!Float.isNaN(offsetPage) && !Float.isNaN(shortcutOffsetPage)
+                && (Float.isNaN(shortcutLastOffset)
+                        || Math.abs(offsetPage - shortcutLastOffset) > .01f)) {
+            shortcutLastOffset = offsetPage;
+            shortcutPageDelta = Math.round(offsetPage - shortcutOffsetPage);
+        }
         float distance = Math.abs(shortcutPageDelta);
         if (reportedPage > 0 && shortcutReportedPage > 0) {
             distance = Math.abs(reportedPage - shortcutReportedPage);
-        } else if (!Float.isNaN(offsetPage) && !Float.isNaN(shortcutOffsetPage)) {
-            distance = Math.abs(offsetPage - shortcutOffsetPage);
+        }
+        if (!WallpaperTapPolicy.isWorkspaceZoom(wallpaperZoom)) {
+            shortcutZoomObserved = true;
+            shortcutDrawerGesture = false;
         }
         boolean onWorkspace = wallpaper.isHomeWallpaperVisible() && wallpaper.shouldShowSphere()
                 && WallpaperTapPolicy.isWorkspaceZoom(wallpaperZoom) && !isA11yDrawerOpenFresh()
                 && !(LauncherStateService.LauncherState.serviceConnected
                         && LauncherStateService.LauncherState.systemUiVisible);
-        if (!onWorkspace || distance >= .5f) {
+        if (!onWorkspace || shortcutDrawerGesture || distance >= .5f) {
             pageVisibility = 0f;
             return;
         }
@@ -3635,7 +3649,12 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
                 || session != wallpaper.getShortcutSession() || !WallpaperTapPolicy.isWorkspaceZoom(wallpaperZoom)
                 || isA11yDrawerOpenFresh()) return;
         float width = Gdx.graphics.getWidth();
-        if (Math.abs(dx) <= 1.5f * Math.abs(dy)
+        if (!shortcutZoomObserved && Math.abs(dy) >= Gdx.graphics.getHeight() * .15f
+                && Math.abs(dy) > 1.5f * Math.abs(dx)) {
+            shortcutDrawerGesture = dy < 0f;
+            return;
+        }
+        if (shortcutDrawerGesture || Math.abs(dx) <= 1.5f * Math.abs(dy)
                 || (Math.abs(dx) < width * .30f
                 && (Math.abs(dx) < width * .04f || Math.abs(dx) / duration < 1200f))) return;
         shortcutPageDelta += dx < 0f ? 1 : -1;
@@ -3826,6 +3845,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
             // The launcher will re-send the correct value if still zoomed; until then
             // assume home-screen view (zoom = 0) so direct-tap works immediately.
             wallpaperZoom = 0f;
+            shortcutDrawerGesture = false;
 
             // ─── Re-anchor dead-reckoning page counter on every visibility regain ──
             // Every return to the home screen (from lock, recents, or any app) is a
