@@ -66,6 +66,7 @@ public class PermanentSphereFragment extends Fragment {
     private TextView tvGestureRadiusValue;
     private boolean advancedExpanded;
     private int studioTab;
+    private boolean customizationExpanded;
 
     private ActivityResultLauncher<PickVisualMediaRequest> pickMedia;
 
@@ -75,6 +76,7 @@ public class PermanentSphereFragment extends Fragment {
         executor = Executors.newSingleThreadExecutor();
         advancedExpanded = savedInstanceState != null && savedInstanceState.getBoolean("advanced_expanded");
 
+        customizationExpanded = savedInstanceState != null && savedInstanceState.getBoolean("customization_expanded");
         studioTab = savedInstanceState == null ? 0 : savedInstanceState.getInt("studio_tab");
 
         pickMedia = registerForActivityResult(
@@ -127,7 +129,27 @@ public class PermanentSphereFragment extends Fragment {
         });
         view.findViewById(R.id.btn_studio_preview).setOnClickListener(v ->
                 startActivity(new Intent(requireContext(), dev.hakkan.golgollauncher.SphereModeActivity.class)));
-        view.findViewById(R.id.btn_pin_sphere_shortcut).setOnClickListener(v -> pinSphereShortcut());
+        View customization = view.findViewById(R.id.setup_customization);
+        MaterialButton customize = view.findViewById(R.id.setup_customize);
+        Runnable updateCustomization = () -> {
+            customization.setVisibility(customizationExpanded ? View.VISIBLE : View.GONE);
+            customize.setText(customizationExpanded ? R.string.setup_hide_customize : R.string.setup_customize);
+        };
+        updateCustomization.run();
+        customize.setOnClickListener(v -> {
+            customizationExpanded = !customizationExpanded;
+            updateCustomization.run();
+        });
+        view.findViewById(R.id.btn_pin_sphere_shortcut).setOnClickListener(v -> {
+            if (hasGolGolWallpaper()) {
+                android.widget.Toast.makeText(requireContext(), R.string.setup_pin_hint,
+                        android.widget.Toast.LENGTH_SHORT).show();
+                pinSphereShortcut();
+            } else {
+                prefs.edit().putBoolean(PopUpSphereWidget.PREF_POPUP_ONLY, true).apply();
+                showWallpaperPreview();
+            }
+        });
         view.findViewById(R.id.btn_preview_apply).setOnClickListener(v -> {
             boolean wasVisible = visibility.isChecked();
             visibility.setChecked(true);
@@ -200,6 +222,7 @@ public class PermanentSphereFragment extends Fragment {
         super.onSaveInstanceState(outState);
         outState.putBoolean("advanced_expanded", advancedExpanded);
         outState.putInt("studio_tab", studioTab);
+        outState.putBoolean("customization_expanded", customizationExpanded);
     }
 
     private void updateAdvancedSection(View advanced, MaterialButton button) {
@@ -249,6 +272,11 @@ public class PermanentSphereFragment extends Fragment {
     public void onResume() {
         super.onResume();
         PopUpSphereWidget.refresh(requireContext());
+        boolean wallpaperReady = hasGolGolWallpaper();
+        ((MaterialButton) requireView().findViewById(R.id.btn_pin_sphere_shortcut))
+                .setText(wallpaperReady ? R.string.setup_add_shortcut : R.string.setup_apply_wallpaper);
+        ((TextView) requireView().findViewById(R.id.setup_hint))
+                .setText(wallpaperReady ? R.string.setup_shortcut_ready : R.string.setup_wallpaper_hint);
         MaterialSwitch visibility = requireView().findViewById(R.id.switch_permanent_sphere);
         visibility.setChecked(isLiveSphereShownOnHome());
         TextView dragStatus = requireView().findViewById(R.id.lock_screen_drag_status);
@@ -355,6 +383,13 @@ public class PermanentSphereFragment extends Fragment {
         SphereStudioPreview preview = requireView().findViewById(R.id.studio_globe);
         preview.setIconSize(prefs.getInt("pref_icon_size", 50));
         preview.setSpinSpeed(prefs.getInt("pref_rotation_speed", 100));
+    }
+
+    private boolean hasGolGolWallpaper() {
+        Context context = requireContext();
+        android.app.WallpaperInfo wallpaper = WallpaperManager.getInstance(context).getWallpaperInfo();
+        return wallpaper != null && new ComponentName(context, GolGolWallpaperService.class)
+                .equals(wallpaper.getComponent());
     }
 
     private boolean isLiveSphereShownOnHome() {

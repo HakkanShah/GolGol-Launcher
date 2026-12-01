@@ -2,13 +2,61 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
     <androidx.core.widget.NestedScrollView android:layout_width="match_parent" android:layout_height="0dp" android:fillViewport="true" android:clipToPadding="false" android:layout_weight="1">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingTop="4dp" android:paddingBottom="28dp">
-            <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="320dp" android:layout_marginBottom="12dp" app:cardBackgroundColor="#1C1915" app:cardCornerRadius="22dp" app:strokeWidth="0dp" app:cardElevation="0dp">
+            <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="248dp" android:layout_marginBottom="12dp" app:cardBackgroundColor="#1C1915" app:cardCornerRadius="22dp" app:strokeWidth="0dp" app:cardElevation="0dp">
                 <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent">
                     <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/studio_backdrop" android:scaleType="centerCrop" android:alpha="0.82" android:importantForAccessibility="no" android:src="@drawable/wallpaper_violet_transit" />
                     <dev.hakkan.golgollauncher.ui.SphereStudioPreview android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/studio_globe" android:importantForAccessibility="no" />
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|center_horizontal" android:layout_marginBottom="11dp" android:paddingHorizontal="12dp" android:paddingVertical="4dp" android:text="@string/studio_drag" android:textAppearance="?attr/textAppearanceLabelSmall" android:textColor="#FFF6EA" android:background="@drawable/studio_hint_background" />
                 </FrameLayout>
             </com.google.android.material.card.MaterialCardView>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:orientation="vertical"
+                android:padding="16dp"
+                android:background="@drawable/studio_inspector_background">
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityHeading="true"
+                    android:text="@string/setup_heading"
+                    android:textAppearance="?attr/textAppearanceTitleMedium" />
+                <TextView
+                    android:id="@+id/setup_hint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:layout_marginBottom="12dp"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:textAppearance="?attr/textAppearanceBodyMedium" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_pin_sphere_shortcut"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_preview_apply"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/setup_always_visible" />
+            </LinearLayout>
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/setup_customize"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:layout_marginBottom="8dp"
+                android:text="@string/setup_customize" />
+            <LinearLayout
+                android:id="@+id/setup_customization"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
             <com.google.android.material.tabs.TabLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/studio_tabs" android:layout_marginBottom="8dp" app:tabMode="fixed" app:tabIndicatorFullWidth="false" app:tabBackground="@drawable/studio_tab_background" app:tabIndicatorHeight="0dp" app:tabSelectedTextColor="?attr/colorOnPrimaryContainer" app:tabTextColor="?attr/colorOnSurfaceVariant" android:background="@drawable/studio_inspector_background" android:padding="4dp" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/studio_apps" android:orientation="vertical">
                 <LinearLayout android:id="@+id/btn_select_apps" style="@style/Widget.GolGol.DashboardRow" android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
@@ -20,12 +68,7 @@
                 </LinearLayout>
                 <LinearLayout android:id="@+id/studio_app_strip" android:layout_width="match_parent" android:layout_height="wrap_content" android:importantForAccessibility="noHideDescendants" android:paddingStart="16dp" android:paddingBottom="8dp" />
                 <com.google.android.material.button.MaterialButton android:id="@+id/btn_studio_preview" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="0dp" android:text="@string/studio_try" />
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_pin_sphere_shortcut"
-                    style="@style/Widget.Material3.Button.TextButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/pin_sphere_shortcut" />
+
             </LinearLayout>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/studio_look" android:orientation="vertical" android:visibility="gone">
                 <LinearLayout android:id="@+id/btn_set_device_wallpaper" style="@style/Widget.GolGol.DashboardRow" android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
@@ -144,9 +187,7 @@
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
+            </LinearLayout>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:background="?attr/colorSurface">
-        <com.google.android.material.button.MaterialButton android:id="@+id/btn_preview_apply" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="0dp" android:layout_marginBottom="0dp" android:minHeight="48dp" app:cornerRadius="14dp" android:text="@string/sphere_preview_apply" />
-    </LinearLayout>
 </LinearLayout>
