@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="support_issue">Report an issue</string>
+    <string name="support_feature">Request a feature</string>
+    <string name="support_issue_subject">GolGol Launcher issue report</string>
+    <string name="support_feature_subject">GolGol Launcher feature request</string>
+    <string name="support_issue_body">What happened?\n\nSteps to reproduce\n1. \n\nWhat did you expect?\n\nI’ve attached a TXT file with my phone model, Android version, and recent GolGol diagnostics.</string>
+    <string name="support_feature_body">What would you like GolGol to do?\n\nHow would you use it?\n\nI’ve attached a TXT file with my phone model, Android version, and recent GolGol diagnostics.</string>
+    <string name="support_choose_email">Open email draft</string>
+    <string name="support_email_unavailable">Couldn’t open an email draft. Make sure an email app is installed and try again.</string>
+</resources>

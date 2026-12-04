@@ -38,6 +38,10 @@
          This replaces QUERY_ALL_PACKAGES (Play-policy restricted). -->
     <queries>
         <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="mailto" />
+        </intent>
+        <intent>
             <action android:name="android.service.wallpaper.WallpaperService" />
         </intent>
         <intent>

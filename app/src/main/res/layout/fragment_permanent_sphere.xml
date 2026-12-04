@@ -38,6 +38,13 @@
                     android:layout_height="wrap_content"
                     android:minHeight="48dp"
                     android:text="@string/sphere_preview_apply" />
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switch_lock_screen_sphere"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:minHeight="48dp"
+                    android:text="@string/setup_lock_screen_sphere" />
             </LinearLayout>
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/setup_customize"

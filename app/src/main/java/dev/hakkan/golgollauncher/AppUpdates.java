@@ -309,6 +309,7 @@ final class AppUpdates {
                 task.run();
             } catch (Exception e) {
                 Log.w("GolGolUpdates", "Update operation failed", e);
+                SupportReport.record(activity, "Update operation failed", e);
                 deliver(() -> {
                     if (error != 0) showStatus(R.string.update_problem, error);
                 });

@@ -339,7 +339,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
     // ─── Page Isolation State ───────────────────────────────────────────
     private float currentXOffset = 0f;     // 0.0–1.0 from onOffsetsChanged
     private float xOffsetStep = 0f;        // Fraction per page
-    private int activePage = 0;            // User-configured target page
+    private int activePage = -1;            // User-configured target page
     private boolean lastOverlayInteractive;
     private int lastOverlaySize;
     private long lastOverlayEpoch = -1;
@@ -901,7 +901,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
         // User-facing value is 1-based (UI: 1 = first page, SeekBar range 1..9).
         // Internally we use 0-based index for all page-visibility math.
         // Default raw value 1 → internal 0 (first page).
-        activePage = Math.max(0, prefs.getInt("pref_active_page", 1) - 1);
+        activePage = Math.max(-1, prefs.getInt("pref_active_page", 0) - 1);
 
         // Sphere radius: pref value 20–100 mapped to world units 3.0–8.0
         int radiusPref = prefs.getInt("pref_sphere_radius", 50);
@@ -976,7 +976,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
         if (pinnedGroupName != null) speedPref = prefs.getInt("pref_rotation_speed_" + pinnedGroupName, speedPref);
         sb.append(speedPref).append('|');
         
-        sb.append(prefs.getInt("pref_active_page", 1)).append('|'); // raw 1-based value (UI default)
+        sb.append(prefs.getInt("pref_active_page", 0)).append('|'); // raw 1-based value (UI default)
         sb.append(prefs.getInt("pref_total_pages", 3)).append('|');
         
         String fpsPref = prefs.getString("pref_target_fps", "120");
@@ -1161,7 +1161,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
         // On offset-reporting launchers (Pixel Launcher, etc.) offsetEverSeen will
         // become true quickly and the inferred counter is unused; this assignment
         // is harmless in that case (it just initialises an idle variable).
-        inferredPage = activePage;
+        inferredPage = Math.max(0, activePage);
         Log.d(TAG, "applyConfig: anchored inferredPage=" + inferredPage
                 + " (activePage=" + activePage + ", offsetEverSeen=" + offsetEverSeen + ")");
 
@@ -2650,7 +2650,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
                 || (isPreviewMode ? permanentSphereEnabled
                         : context instanceof GolGolWallpaperService
                         && ((GolGolWallpaperService) context).shouldShowSphere()
-                        && (locked || isHomeWorkspaceVisible((GolGolWallpaperService) context)));
+                        && (locked || isHomeWorkspaceVisible((GolGolWallpaperService) context, true)));
 
         // ─── Layer 2: Group Backdrop Meshes ─────────────────────────────
         if (shouldDrawSphere && groupBackdrops != null && groupBackdrops.size > 0 && pageVisibility > 0.01f) {
@@ -2923,7 +2923,9 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
         boolean offsetsLive = offsetEverSeen;
 
         float step = xOffsetStep > 0f ? xOffsetStep : (totalPages > 1 ? 1f / (totalPages - 1) : 0f);
-        if (LauncherStateService.LauncherState.homeConfirmed
+        if (targetActivePage < 0) {
+            targetVisibility = 1f;
+        } else if (LauncherStateService.LauncherState.homeConfirmed
                 && LauncherStateService.LauncherState.page > 0) {
             inferredPage = LauncherStateService.LauncherState.page - 1;
             float pageDistance = Math.abs(inferredPage - targetActivePage);
@@ -3492,7 +3494,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
             // Re-anchor dead-reckoning as if starting fresh so the home engine always
             // shows the sphere on the configured page immediately, without inheriting
             // any stale inferredPage from the preview session.
-            inferredPage = activePage;
+            inferredPage = Math.max(0, activePage);
             // Reset zoom to zero — entering the home screen fresh; any residual preview
             // zoom would incorrectly suppress the direct-tap fallback path.
             wallpaperZoom = 0f;
@@ -3596,7 +3598,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
             renderedHomeReveal = generation;
             homeReveal = 0f;
         }
-        if (wallpaper.shouldShowSphere() && pageVisibility > .01f && isHomeWorkspaceVisible(wallpaper)) {
+        if (wallpaper.shouldShowSphere() && pageVisibility > .01f && isHomeWorkspaceVisible(wallpaper, true)) {
             homeReveal = advanceOpening(homeReveal, delta);
         }
         returnScaleFactor *= homeReveal;
@@ -3607,10 +3609,13 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
         return MathUtils.lerp(visibility, 1f, Math.min(1f, delta * 10f));
     }
 
-    private boolean isHomeWorkspaceVisible(GolGolWallpaperService wallpaper) {
-        return wallpaper.isHomeWallpaperVisible() && WallpaperTapPolicy.isWorkspaceZoom(wallpaperZoom)
+    private boolean isHomeWorkspaceVisible(GolGolWallpaperService wallpaper, boolean rendering) {
+        boolean zoomAllowsWorkspace = rendering
+                ? wallpaper.getHomeVisualZoom() < .2f : WallpaperTapPolicy.isWorkspaceZoom(wallpaperZoom);
+        return wallpaper.isHomeWallpaperVisible() && zoomAllowsWorkspace
                 && !isA11yDrawerOpenFresh()
                 && !(LauncherStateService.LauncherState.serviceConnected
+                        && System.nanoTime() - LauncherStateService.LauncherState.updatedNanos < 5_000_000_000L
                         && LauncherStateService.LauncherState.systemUiVisible);
     }
 
@@ -3619,7 +3624,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
                 || pageVisibility < .8f || returnAnim < .8f || homeReveal < .8f
                 || !(context instanceof GolGolWallpaperService)) return false;
         GolGolWallpaperService wallpaper = (GolGolWallpaperService) context;
-        return isHomeWorkspaceVisible(wallpaper) && wallpaper.shouldShowSphere()
+        return isHomeWorkspaceVisible(wallpaper, false) && wallpaper.shouldShowSphere()
                 && wallpaper.isDisplayInteractive()
                 && !wallpaper.isLockScreenShowing() && wallpaper.getHomeWindowEpoch() == windowEpoch;
     }
@@ -3813,7 +3818,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
             if (!LauncherStateService.LauncherState.serviceConnected) {
                 int targetActivePage = activePage;
 
-                inferredPage = targetActivePage;
+                inferredPage = Math.max(0, targetActivePage);
                 Log.d(TAG, "setVisible: re-anchored inferredPage=" + inferredPage
                         + " (activePage=" + targetActivePage + ")");
             } else {

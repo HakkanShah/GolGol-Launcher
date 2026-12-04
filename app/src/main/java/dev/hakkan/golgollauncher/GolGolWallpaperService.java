@@ -31,6 +31,7 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
     private SharedPreferences prefs;
     private volatile GolGolWallpaperEngine visibleHomeEngine;
     private volatile long homeWindowEpoch;
+    public static final String PREF_LOCK_SCREEN_SPHERE = "pref_lock_screen_sphere";
     public static final String PREF_LOCK_SCREEN_MOTION = "pref_lock_screen_motion";
     public static final String PREF_LOCK_SCREEN_DRAG_STATUS = "lock_screen_drag_status";
     private boolean lockProbeStarted;
@@ -48,13 +49,14 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
     private PowerManager power;
     public static final String PREF_CONFIRMED_HOME_WALLPAPER_ID = "confirmed_golgol_home_wallpaper_id";
     private volatile boolean sphereEnabled;
+    private volatile boolean lockSphereEnabled;
     private volatile long homeRevealGeneration = 1;
     private boolean batterySaver;
     private int targetFps = 120;
     private long lastTouchUptime = -TOUCH_BOOST_MS;
     private WallpaperRenderMode renderMode = WallpaperRenderMode.STOPPED;
     private final SharedPreferences.OnSharedPreferenceChangeListener motionPreferences = (settings, key) -> {
-        if (PREF_LOCK_SCREEN_MOTION.equals(key) || "pref_permanent_sphere_enabled".equals(key)
+        if (PREF_LOCK_SCREEN_MOTION.equals(key) || PREF_LOCK_SCREEN_SPHERE.equals(key) || "pref_permanent_sphere_enabled".equals(key)
                 || "pref_target_fps".equals(key)) {
             readMotionPreferences();
             updateRenderMode();
@@ -125,6 +127,11 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         return visibleHomeEngine != null;
     }
 
+    float getHomeVisualZoom() {
+        GolGolWallpaperEngine engine = visibleHomeEngine;
+        return engine == null ? 1f : engine.visualZoom;
+    }
+
     long getHomeWindowEpoch() {
         return homeWindowEpoch;
     }
@@ -146,11 +153,13 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
     }
 
     boolean shouldShowSphere() {
-        return sphereEnabled && !isActivityActive && displayInteractive;
+        return sphereEnabled && !isActivityActive && displayInteractive
+                && (!lockScreenShowing || lockSphereEnabled);
     }
 
     private void readMotionPreferences() {
         lockMotionEnabled = prefs.getBoolean(PREF_LOCK_SCREEN_MOTION, false);
+        lockSphereEnabled = prefs.getBoolean(PREF_LOCK_SCREEN_SPHERE, lockMotionEnabled);
         sphereEnabled = prefs.getBoolean("pref_permanent_sphere_enabled", false);
         try {
             targetFps = Math.max(30, Math.min(120, Integer.parseInt(prefs.getString("pref_target_fps", "120"))));
@@ -181,6 +190,7 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         if (locked && !lockScreenShowing) homeRevealGeneration++;
         if (!locked && interactive && (lockScreenShowing || !displayInteractive)) {
             lastTouchUptime = SystemClock.uptimeMillis();
+            if (visibleHomeEngine != null) visibleHomeEngine.visualZoom = 0f;
         }
         lockScreenShowing = locked;
         displayInteractive = interactive;
@@ -208,9 +218,11 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
             lockProbeStarted = false;
             lockDragEngine = null;
         }
+        WallpaperRenderMode previousMode = renderMode;
         renderMode = WallpaperRenderMode.select(visibleHomeEngine != null, visiblePreviewEngine != null,
                 displayInteractive, lockScreenShowing, lockMotionEnabled,
                 shouldShowSphere());
+        if (renderMode != previousMode) SupportReport.record(this, "Wallpaper renderer: " + renderMode, null);
         if (app == null || app.getGraphics() == null) return;
         app.getGraphics().setContinuousRendering(renderMode == WallpaperRenderMode.CONTINUOUS);
         if (renderMode == WallpaperRenderMode.LOCK_SCREEN_MOTION && !lockProbeStarted) {
@@ -274,10 +286,19 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         return new GolGolWallpaperEngine();
     }
 
+    private void syncRenderEngine() {
+        if (app == null || !(app.getApplicationListener() instanceof SphereEngine)) return;
+        if (visiblePreviewEngine == null && visibleHomeEngine == null) return;
+        SphereEngine sphere = (SphereEngine) app.getApplicationListener();
+        sphere.setPreviewModeAuthoritative(visiblePreviewEngine != null);
+        if (visiblePreviewEngine == null) sphere.onWallpaperZoom(visibleHomeEngine.lastZoom);
+    }
+
     public class GolGolWallpaperEngine extends AndroidWallpaperEngine {
         private final int touchSlop = ViewConfiguration.get(GolGolWallpaperService.this).getScaledTouchSlop();
         private final WallpaperTapPolicy taps = new WallpaperTapPolicy(touchSlop);
         private float lastZoom;
+        private volatile float visualZoom;
         private long dragEpoch = -1;
         private float dragStartX, dragStartY, lastDragX, lastDragY, dragX, dragY;
         private boolean trackingLockDrag;
@@ -289,6 +310,9 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
             float previous = lastZoom;
             lastZoom = zoom;
             if (visibleHomeEngine == this) {
+                // Send the real zoom to input handling, and start a fresh visual
+                // zoom state if this callback marks the lock-to-home transition.
+                visualZoom = zoom;
                 if (lockScreenShowing) refreshScreenState();
                 if (WallpaperTapPolicy.isWorkspaceZoom(previous) && !WallpaperTapPolicy.isWorkspaceZoom(zoom)) {
                     homeWindowEpoch++;
@@ -303,10 +327,12 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         public void onVisibilityChanged(boolean visible) {
             super.onVisibilityChanged(visible);
             visible = engineIsVisible;
+            boolean previewWasVisible = visiblePreviewEngine == this;
             if (isPreview() && visible) visiblePreviewEngine = this;
             else if (visiblePreviewEngine == this) visiblePreviewEngine = null;
             if (!isPreview() && visible && visibleHomeEngine != this) {
                 recordHomeWallpaper();
+                visualZoom = 0f;
                 visibleHomeEngine = this;
                 homeWindowEpoch++;
                 taps.cancel(SystemClock.uptimeMillis());
@@ -315,11 +341,7 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
                 homeWindowEpoch++;
                 removeOverlay();
             }
-            if (visible && app != null && app.getApplicationListener() instanceof SphereEngine) {
-                SphereEngine sphere = (SphereEngine) app.getApplicationListener();
-                sphere.setPreviewModeAuthoritative(isPreview());
-                if (!isPreview()) sphere.onWallpaperZoom(lastZoom);
-            }
+            if (visible || previewWasVisible) syncRenderEngine();
             refreshScreenState();
             updateRenderMode();
         }
@@ -327,12 +349,14 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         @Override
         public void onDestroy() {
             if (lockDragEngine == this) lockDragEngine = null;
-            if (visiblePreviewEngine == this) visiblePreviewEngine = null;
+            boolean previewWasVisible = visiblePreviewEngine == this;
+            if (previewWasVisible) visiblePreviewEngine = null;
             if (visibleHomeEngine == this) {
                 visibleHomeEngine = null;
                 homeWindowEpoch++;
                 removeOverlay();
             }
+            if (previewWasVisible) syncRenderEngine();
             updateRenderMode();
             super.onDestroy();
         }

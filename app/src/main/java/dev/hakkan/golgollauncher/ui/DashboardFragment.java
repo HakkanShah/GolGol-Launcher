@@ -56,6 +56,10 @@ public class DashboardFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         prefs = PreferenceManager.getDefaultSharedPreferences(requireContext());
 
+        view.findViewById(R.id.btn_support_issue).setOnClickListener(v ->
+                dev.hakkan.golgollauncher.SupportReport.compose(requireContext(), false));
+        view.findViewById(R.id.btn_support_feature).setOnClickListener(v ->
+                dev.hakkan.golgollauncher.SupportReport.compose(requireContext(), true));
         view.findViewById(R.id.btn_app_updates).setOnClickListener(v ->
                 ((dev.hakkan.golgollauncher.LiveWallpaperSettings) requireActivity()).checkForAppUpdates());
 

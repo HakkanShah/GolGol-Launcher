@@ -37,6 +37,18 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:text="@string/update_check" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_support_issue"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/support_issue" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_support_feature"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/support_feature" />
         <TextView android:id="@+id/tv_app_version" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:gravity="center" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

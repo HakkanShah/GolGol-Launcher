@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="setup_heading">Set up your home screen</string>
-    <string name="setup_wallpaper_hint">Apply the GolGol wallpaper once. The sphere opens when you unlock your phone and return home.</string>
+    <string name="setup_wallpaper_hint">Choose Home screen if Android offers it. If Android offers only Home and lock screen, you can keep the sphere off the lock screen below.</string>
     <string name="setup_customize">Customize apps, look and motion</string>
     <string name="setup_hide_customize">Hide customization</string>
     <string name="setup_wallpaper_applied">GolGol wallpaper applied</string>
     <string name="setup_wallpaper_active">Your sphere opens when you unlock your phone and return home.</string>
-    <string name="setup_sphere_paused">The sphere is hidden. You can turn it back on under Motion settings.</string>
+    <string name="setup_sphere_paused">GolGol wallpaper is active. Tap below to make the sphere visible.</string>
+    <string name="setup_lock_screen_sphere">Show sphere on lock screen</string>
+    <string name="setup_test_home">Go to home screen</string>
+    <string name="setup_enable_sphere">Show sphere on home screen</string>
+    <string name="setup_wallpaper_unavailable">Android has disabled wallpaper changes on this device or profile.</string>
+    <string name="setup_all_home_pages">All</string>
 </resources>

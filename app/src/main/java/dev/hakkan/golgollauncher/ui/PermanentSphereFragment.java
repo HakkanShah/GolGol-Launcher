@@ -137,6 +137,15 @@ public class PermanentSphereFragment extends Fragment {
             updateCustomization.run();
         });
         view.findViewById(R.id.btn_preview_apply).setOnClickListener(v -> {
+            if (isGolGolHomeWallpaper()) {
+                if (!visibility.isChecked()) {
+                    visibility.setChecked(true);
+                } else {
+                    startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                }
+                return;
+            }
             boolean wasVisible = visibility.isChecked();
             visibility.setChecked(true);
             if (!showWallpaperPreview()) visibility.setChecked(wasVisible);
@@ -173,6 +182,15 @@ public class PermanentSphereFragment extends Fragment {
 
         MaterialSwitch lockMotion = view.findViewById(R.id.switch_lock_screen_motion);
         lockMotion.setChecked(prefs.getBoolean(GolGolWallpaperService.PREF_LOCK_SCREEN_MOTION, false));
+        MaterialSwitch lockSphere = view.findViewById(R.id.switch_lock_screen_sphere);
+        boolean showOnLock = prefs.getBoolean(GolGolWallpaperService.PREF_LOCK_SCREEN_SPHERE,
+                lockMotion.isChecked());
+        lockSphere.setChecked(showOnLock);
+        lockMotion.setEnabled(showOnLock);
+        lockSphere.setOnCheckedChangeListener((button, enabled) -> {
+            prefs.edit().putBoolean(GolGolWallpaperService.PREF_LOCK_SCREEN_SPHERE, enabled).apply();
+            lockMotion.setEnabled(enabled);
+        });
         lockMotion.setOnCheckedChangeListener((button, enabled) ->
                 prefs.edit().putBoolean(GolGolWallpaperService.PREF_LOCK_SCREEN_MOTION, enabled).apply());
 
@@ -181,7 +199,7 @@ public class PermanentSphereFragment extends Fragment {
         bindSlider(view, R.id.slider_speed, R.id.slider_speed_label,
                 R.string.sphere_rotation, "pref_rotation_speed", 100);
         bindStepper(view, R.id.tv_active_page_value, R.id.btn_decrement_active_page,
-                R.id.btn_increment_active_page, "pref_active_page", 1);
+                R.id.btn_increment_active_page, "pref_active_page", 0);
         bindStepper(view, R.id.tv_total_pages_value, R.id.btn_decrement_total_pages,
                 R.id.btn_increment_total_pages, "pref_total_pages", 3);
 
@@ -237,14 +255,15 @@ public class PermanentSphereFragment extends Fragment {
         TextView value = root.findViewById(valueId);
         View lower = root.findViewById(lowerId);
         View raise = root.findViewById(raiseId);
+        int minimum = "pref_active_page".equals(key) ? 0 : 1;
         Runnable update = () -> {
             int current = prefs.getInt(key, fallback);
-            value.setText(String.valueOf(current));
-            lower.setEnabled(current > 1);
+            value.setText(current == 0 ? getString(R.string.setup_all_home_pages) : String.valueOf(current));
+            lower.setEnabled(current > minimum);
             raise.setEnabled(current < 9);
         };
         lower.setOnClickListener(v -> {
-            prefs.edit().putInt(key, Math.max(1, prefs.getInt(key, fallback) - 1)).apply();
+            prefs.edit().putInt(key, Math.max(minimum, prefs.getInt(key, fallback) - 1)).apply();
             update.run();
         });
         raise.setOnClickListener(v -> {
@@ -370,22 +389,38 @@ public class PermanentSphereFragment extends Fragment {
         preview.setSpinSpeed(prefs.getInt("pref_rotation_speed", 100));
     }
 
-    private void updateWallpaperSetup(View view) {
+    private boolean isGolGolHomeWallpaper() {
         Context context = requireContext();
         WallpaperManager manager = WallpaperManager.getInstance(context);
-        android.app.WallpaperInfo wallpaper = android.os.Build.VERSION.SDK_INT >= 34
-                ? manager.getWallpaperInfo(WallpaperManager.FLAG_SYSTEM) : manager.getWallpaperInfo();
+        try {
+            android.app.WallpaperInfo wallpaper = android.os.Build.VERSION.SDK_INT >= 34
+                    ? manager.getWallpaperInfo(WallpaperManager.FLAG_SYSTEM) : manager.getWallpaperInfo();
+            if (wallpaper != null) {
+                return new ComponentName(context, GolGolWallpaperService.class).equals(wallpaper.getComponent());
+            }
+        } catch (SecurityException ignored) {
+            // Use the identity recorded by the wallpaper engine if metadata is restricted.
+        }
         int currentId = manager.getWallpaperId(WallpaperManager.FLAG_SYSTEM);
-        boolean applied = wallpaper != null
-                ? new ComponentName(context, GolGolWallpaperService.class).equals(wallpaper.getComponent())
-                : currentId > 0
-                        && currentId == prefs.getInt(GolGolWallpaperService.PREF_CONFIRMED_HOME_WALLPAPER_ID, 0);
+        return currentId > 0
+                && currentId == prefs.getInt(GolGolWallpaperService.PREF_CONFIRMED_HOME_WALLPAPER_ID, 0);
+    }
+
+    private void updateWallpaperSetup(View view) {
+        boolean applied = isGolGolHomeWallpaper();
+        WallpaperManager manager = WallpaperManager.getInstance(requireContext());
+        boolean available = manager.isWallpaperSupported() && manager.isSetWallpaperAllowed();
         TextView heading = view.findViewById(R.id.setup_heading);
         TextView hint = view.findViewById(R.id.setup_hint);
         heading.setText(applied ? R.string.setup_wallpaper_applied : R.string.setup_heading);
-        hint.setText(!applied ? R.string.setup_wallpaper_hint
-                : isLiveSphereShownOnHome() ? R.string.setup_wallpaper_active : R.string.setup_sphere_paused);
-        view.findViewById(R.id.btn_preview_apply).setVisibility(applied ? View.GONE : View.VISIBLE);
+        hint.setText(applied
+                ? (isLiveSphereShownOnHome() ? R.string.setup_wallpaper_active : R.string.setup_sphere_paused)
+                : (available ? R.string.setup_wallpaper_hint : R.string.setup_wallpaper_unavailable));
+        MaterialButton action = view.findViewById(R.id.btn_preview_apply);
+        action.setEnabled(applied || available);
+        action.setText(applied
+                ? (isLiveSphereShownOnHome() ? R.string.setup_test_home : R.string.setup_enable_sphere)
+                : R.string.sphere_preview_apply);
     }
 
     private boolean isLiveSphereShownOnHome() {
@@ -455,7 +490,8 @@ public class PermanentSphereFragment extends Fragment {
         try {
             startActivity(preview);
             return true;
-        } catch (ActivityNotFoundException e) {
+        } catch (ActivityNotFoundException | SecurityException e) {
+            dev.hakkan.golgollauncher.SupportReport.record(requireContext(), "Wallpaper picker unavailable", e);
             Toast.makeText(requireContext(), R.string.sphere_picker_unavailable, Toast.LENGTH_SHORT).show();
             return false;
         }
