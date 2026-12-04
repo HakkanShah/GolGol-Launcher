@@ -79,6 +79,7 @@ public class LiveWallpaperSettings extends AppCompatActivity {
     protected void onPostResume() {
         super.onPostResume();
         if (appUpdates == null) return;
+        UpdateNotificationJob.restoreSchedule(this);
         if (UpdateNotificationJob.ACTION_OPEN_UPDATE.equals(getIntent().getAction())) {
             getIntent().setAction(Intent.ACTION_MAIN);
             appUpdates.check(true);

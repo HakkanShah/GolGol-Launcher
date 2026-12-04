@@ -20,12 +20,12 @@ public final class UpdateNotificationJob extends JobService {
     static final String ACTION_OPEN_UPDATE = "dev.hakkan.golgollauncher.OPEN_UPDATE";
     private static final String CHANNEL = "app_updates";
     private static final int JOB_ID = 586;
+    private static final int INITIAL_JOB_ID = 587;
     private static final int NOTIFICATION_ID = 586;
-    private static final long PERIOD_MS = 6 * 60 * 60 * 1000L;
+    private static final long PERIOD_MS = 60 * 60 * 1000L;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private Thread worker;
-    private JobParameters runningJob;
+    private final java.util.Map<Integer, Thread> runningJobs = new java.util.HashMap<>();
 
     private static SharedPreferences preferences(Context context) {
         return context.getSharedPreferences("app_updates", MODE_PRIVATE);
@@ -48,45 +48,70 @@ public final class UpdateNotificationJob extends JobService {
 
     public static boolean setEnabled(Context context, boolean enabled) {
         JobScheduler scheduler = context.getSystemService(JobScheduler.class);
-        if (enabled) {
-            if (!canNotify(context)) return false;
-            NotificationManager manager = context.getSystemService(NotificationManager.class);
-            manager.createNotificationChannel(new NotificationChannel(CHANNEL,
-                    context.getString(R.string.update_notifications), NotificationManager.IMPORTANCE_DEFAULT));
-            JobInfo job = new JobInfo.Builder(JOB_ID, new ComponentName(context, UpdateNotificationJob.class))
+        if (!enabled) {
+            preferences(context).edit().putBoolean("notifications_enabled", false).apply();
+            scheduler.cancel(JOB_ID);
+            scheduler.cancel(INITIAL_JOB_ID);
+            context.getSystemService(NotificationManager.class).cancel(NOTIFICATION_ID);
+            return false;
+        }
+        if (!canNotify(context)) return false;
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        manager.createNotificationChannel(new NotificationChannel(CHANNEL,
+                context.getString(R.string.update_notifications), NotificationManager.IMPORTANCE_DEFAULT));
+        if (!scheduleIfNeeded(context, scheduler)) return false;
+        preferences(context).edit().putBoolean("notifications_enabled", true).apply();
+        return true;
+    }
+
+    static void restoreSchedule(Context context) {
+        if (isEnabled(context)) scheduleIfNeeded(context, context.getSystemService(JobScheduler.class));
+    }
+
+    private static boolean scheduleIfNeeded(Context context, JobScheduler scheduler) {
+        JobInfo existing = scheduler.getPendingJob(JOB_ID);
+        if (existing != null && existing.getIntervalMillis() == PERIOD_MS) return true;
+        ComponentName service = new ComponentName(context, UpdateNotificationJob.class);
+        try {
+            JobInfo periodic = new JobInfo.Builder(JOB_ID, service)
                     .setPersisted(true)
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                     .setPeriodic(PERIOD_MS)
                     .build();
-            if (scheduler.schedule(job) != JobScheduler.RESULT_SUCCESS) return false;
-        } else {
-            scheduler.cancel(JOB_ID);
-            context.getSystemService(NotificationManager.class).cancel(NOTIFICATION_ID);
+            if (scheduler.schedule(periodic) != JobScheduler.RESULT_SUCCESS) return false;
+            scheduler.schedule(new JobInfo.Builder(INITIAL_JOB_ID, service)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .build());
+            return true;
+        } catch (SecurityException error) {
+            SupportReport.record(context, "Could not schedule update notifications", error);
+            return false;
         }
-        preferences(context).edit().putBoolean("notifications_enabled", enabled).apply();
-        return enabled;
     }
 
     @Override
     public boolean onStartJob(JobParameters params) {
         if (!isEnabled(this)) return false;
-        runningJob = params;
-        worker = new Thread(() -> {
+        Thread worker = new Thread(() -> {
             try {
                 AppUpdates.AvailableUpdate update = AppUpdates.findAvailableUpdate(this);
-                mainHandler.post(() -> finishCheck(params, update, false));
+                Thread owner = Thread.currentThread();
+                mainHandler.post(() -> finishCheck(params, owner, update, false));
             } catch (Exception error) {
-                mainHandler.post(() -> finishCheck(params, null, true));
+                if (!Thread.currentThread().isInterrupted()) {
+                    SupportReport.record(this, "Background update check failed", error);
+                }
+                Thread owner = Thread.currentThread();
+                mainHandler.post(() -> finishCheck(params, owner, null, true));
             }
         }, "GolGol update notification");
+        runningJobs.put(params.getJobId(), worker);
         worker.start();
         return true;
     }
 
-    private void finishCheck(JobParameters params, AppUpdates.AvailableUpdate update, boolean retry) {
-        if (runningJob != params) return;
-        runningJob = null;
-        worker = null;
+    private void finishCheck(JobParameters params, Thread owner, AppUpdates.AvailableUpdate update, boolean retry) {
+        if (!runningJobs.remove(params.getJobId(), owner)) return;
         if (isEnabled(this) && !retry) {
             NotificationManager manager = getSystemService(NotificationManager.class);
             if (update == null) {
@@ -113,9 +138,8 @@ public final class UpdateNotificationJob extends JobService {
 
     @Override
     public boolean onStopJob(JobParameters params) {
-        runningJob = null;
+        Thread worker = runningJobs.remove(params.getJobId());
         if (worker != null) worker.interrupt();
-        worker = null;
         return isEnabled(this);
     }
 }
