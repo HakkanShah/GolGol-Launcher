@@ -11,5 +11,4 @@
     <string name="setup_test_home">Go to home screen</string>
     <string name="setup_enable_sphere">Show sphere on home screen</string>
     <string name="setup_wallpaper_unavailable">Android has disabled wallpaper changes on this device or profile.</string>
-    <string name="setup_all_home_pages">All</string>
 </resources>

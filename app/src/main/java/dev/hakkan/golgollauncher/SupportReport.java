@@ -118,7 +118,7 @@ public final class SupportReport {
                 + "Android: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")\n"
                 + "Home wallpaper: " + wallpaperStatus + "\n"
                 + "Home sphere enabled: " + settings.getBoolean("pref_permanent_sphere_enabled", false) + "\n"
-                + "Sphere page (0 = all): " + settings.getInt("pref_active_page", 0) + "\n"
+                + "Sphere page: " + Math.max(1, settings.getInt("pref_active_page", 1)) + "\n"
                 + "Lock-screen motion: " + settings.getBoolean(GolGolWallpaperService.PREF_LOCK_SCREEN_MOTION, false) + "\n"
                 + "\nRecent GolGol events\n" + (events.isEmpty() ? "No errors recorded.\n" : events);
     }

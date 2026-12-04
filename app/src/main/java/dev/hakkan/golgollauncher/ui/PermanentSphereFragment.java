@@ -199,7 +199,7 @@ public class PermanentSphereFragment extends Fragment {
         bindSlider(view, R.id.slider_speed, R.id.slider_speed_label,
                 R.string.sphere_rotation, "pref_rotation_speed", 100);
         bindStepper(view, R.id.tv_active_page_value, R.id.btn_decrement_active_page,
-                R.id.btn_increment_active_page, "pref_active_page", 0);
+                R.id.btn_increment_active_page, "pref_active_page", 1);
         bindStepper(view, R.id.tv_total_pages_value, R.id.btn_decrement_total_pages,
                 R.id.btn_increment_total_pages, "pref_total_pages", 3);
 
@@ -255,19 +255,18 @@ public class PermanentSphereFragment extends Fragment {
         TextView value = root.findViewById(valueId);
         View lower = root.findViewById(lowerId);
         View raise = root.findViewById(raiseId);
-        int minimum = "pref_active_page".equals(key) ? 0 : 1;
         Runnable update = () -> {
-            int current = prefs.getInt(key, fallback);
-            value.setText(current == 0 ? getString(R.string.setup_all_home_pages) : String.valueOf(current));
-            lower.setEnabled(current > minimum);
+            int current = Math.max(1, prefs.getInt(key, fallback));
+            value.setText(String.valueOf(current));
+            lower.setEnabled(current > 1);
             raise.setEnabled(current < 9);
         };
         lower.setOnClickListener(v -> {
-            prefs.edit().putInt(key, Math.max(minimum, prefs.getInt(key, fallback) - 1)).apply();
+            prefs.edit().putInt(key, Math.max(1, prefs.getInt(key, fallback) - 1)).apply();
             update.run();
         });
         raise.setOnClickListener(v -> {
-            prefs.edit().putInt(key, Math.min(9, prefs.getInt(key, fallback) + 1)).apply();
+            prefs.edit().putInt(key, Math.min(9, Math.max(1, prefs.getInt(key, fallback)) + 1)).apply();
             update.run();
         });
         update.run();

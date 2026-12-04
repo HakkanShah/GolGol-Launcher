@@ -299,6 +299,13 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         private final WallpaperTapPolicy taps = new WallpaperTapPolicy(touchSlop);
         private float lastZoom;
         private volatile float visualZoom;
+        private float pageOffset;
+        private long offsetRevision;
+        private long swipeOffsetRevision;
+        private long swipeWindowEpoch;
+        private float swipeStartX;
+        private float swipeStartY;
+        private boolean pageSwipeInProgress;
         private long dragEpoch = -1;
         private float dragStartX, dragStartY, lastDragX, lastDragY, dragX, dragY;
         private boolean trackingLockDrag;
@@ -400,23 +407,44 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
                 switch (action) {
                     case MotionEvent.ACTION_DOWN:
                         taps.down(event.getX(), event.getY());
+                        pageSwipeInProgress = true;
+                        swipeStartX = event.getX();
+                        swipeStartY = event.getY();
+                        swipeOffsetRevision = offsetRevision;
+                        swipeWindowEpoch = homeWindowEpoch;
                         break;
                     case MotionEvent.ACTION_MOVE:
                         taps.move(event.getX(), event.getY());
                         break;
                     case MotionEvent.ACTION_POINTER_DOWN:
+                        pageSwipeInProgress = false;
                         taps.markDrag();
                         break;
                     case MotionEvent.ACTION_UP:
                         taps.move(event.getX(), event.getY());
                         taps.up(event.getEventTime());
+                        finishPageSwipe(event);
                         break;
                     case MotionEvent.ACTION_CANCEL:
+                        pageSwipeInProgress = false;
                         taps.cancel(event.getEventTime());
                         break;
                 }
             }
             super.onTouchEvent(event);
+        }
+
+        private void finishPageSwipe(MotionEvent event) {
+            if (!pageSwipeInProgress) return;
+            pageSwipeInProgress = false;
+            if (offsetRevision != swipeOffsetRevision || swipeWindowEpoch != homeWindowEpoch
+                    || app == null || !(app.getApplicationListener() instanceof SphereEngine)) return;
+            SphereEngine sphere = (SphereEngine) app.getApplicationListener();
+            float dx = event.getX() - swipeStartX;
+            float dy = event.getY() - swipeStartY;
+            float duration = Math.max(1L, event.getEventTime() - event.getDownTime()) / 1000f;
+            long epoch = swipeWindowEpoch;
+            app.postRunnable(() -> sphere.onHomePageSwipe(dx, dy, duration, epoch));
         }
 
         private void handleLockDrag(MotionEvent event) {
@@ -485,6 +513,8 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         @Override
         public void onOffsetsChanged(float xOffset, float yOffset, float xOffsetStep, float yOffsetStep, int xPixelOffset, int yPixelOffset) {
             super.onOffsetsChanged(xOffset, yOffset, xOffsetStep, yOffsetStep, xPixelOffset, yPixelOffset);
+            if (Math.abs(pageOffset - xOffset) > .001f) offsetRevision++;
+            pageOffset = xOffset;
             if (app != null && app.getApplicationListener() instanceof SphereEngine) {
                 ((SphereEngine) app.getApplicationListener()).onOffsetsChanged(xOffset, yOffset, xOffsetStep, yOffsetStep);
             }
@@ -515,7 +545,7 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
         }
     }
 
-    public void updateOverlay(boolean interactive, int ignoredX, int ignoredY, int ignoredSize) {
+    public void updateOverlay(boolean interactive, int centerX, int centerY, int size) {
         boolean blockEnabled = prefs.getBoolean("pref_block_launcher_gestures", false);
         boolean canDraw = Settings.canDrawOverlays(this);
 
@@ -532,56 +562,23 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
             }
             WindowManager wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
             
-            // Read latest preferences to compute physical screen size and position
-            int radiusPref = prefs.getInt("pref_sphere_radius", 50);
-            int iconPref = prefs.getInt("pref_icon_size", 50);
-            float scale = prefs.getFloat("pref_sphere_scale", 1.0f);
-            String posType = prefs.getString("pref_sphere_position", "center");
-            int currentPercent = prefs.getInt("pref_gesture_capture_scale_percent", 100);
-
-            android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
-            int screenWidth = metrics.widthPixels;
-            int screenHeight = metrics.heightPixels;
-
-            // Compute actual visual sizes in physical pixels
-            float worldRadius = 3.0f + 5.0f * (radiusPref / 100f);
-            float worldIconSize = 0.6f + 1.4f * (iconPref / 100f);
-            float effRadius = worldRadius + worldIconSize * 0.75f;
-            float baseDiameter = (effRadius * 2f * (screenWidth / 16f)) * scale;
-            int size = (int) (baseDiameter * (currentPercent / 100f));
-
             if (size <= 0) {
                 removeOverlay();
                 return;
             }
 
-            // Position calculations in physical pixels
-            int centerX, centerY;
-            if ("custom".equals(posType)) {
-                float customX = prefs.getFloat("pref_sphere_x", 0f);
-                float customY = prefs.getFloat("pref_sphere_y", (screenHeight - screenWidth) / 2f);
-                centerX = (int) (customX + (screenWidth * scale) / 2f);
-                centerY = (int) (customY + (screenWidth * scale) / 2f);
-            } else if ("top".equals(posType)) {
-                centerX = screenWidth / 2;
-                centerY = (int) (screenHeight * 0.25f);
-            } else if ("bottom".equals(posType)) {
-                centerX = screenWidth / 2;
-                centerY = (int) (screenHeight * 0.75f);
-            } else { // "center"
-                centerX = screenWidth / 2;
-                centerY = screenHeight / 2;
-            }
-
             if (overlayView == null) {
                 overlayView = new TouchOverlayView(this);
             }
+            if (!overlayView.circularRegionAvailable) return;
 
             if (overlayParams == null) {
                 overlayParams = new WindowManager.LayoutParams(
                     size, size,
                     WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                     PixelFormat.TRANSLUCENT
                 );
                 overlayParams.gravity = Gravity.TOP | Gravity.LEFT;
@@ -616,6 +613,7 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
             try {
                 if (isOverlayAdded && overlayView != null) {
                     android.util.Log.d("GolGolWallpaperService", "Removing overlay view from WindowManager");
+                    overlayView.cancelGesture();
                     wm.removeView(overlayView);
                     isOverlayAdded = false;
                 }
@@ -626,6 +624,7 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
     }
 
     private class TouchOverlayView extends View {
+        private boolean circularRegionAvailable;
         private final android.graphics.Paint debugPaint = new android.graphics.Paint();
         {
             debugPaint.setColor(0xFFFF0000); // Red color
@@ -676,84 +675,75 @@ public class GolGolWallpaperService extends AndroidLiveWallpaperService {
                 );
                 
                 addListenerMethod.invoke(getViewTreeObserver(), listener);
+                circularRegionAvailable = true;
             } catch (Exception e) {
                 android.util.Log.e("GolGolWallpaperService", "Error setting circular touch bounds via reflection", e);
             }
         }
 
-        private float touchStartX = 0f;
-        private float touchStartY = 0f;
-        private boolean isDragging = false;
-        private static final float DRAG_THRESHOLD_PX = 16f;
+        private final int touchSlop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        private final int[] screenOrigin = new int[2];
+        private boolean ownsGesture;
+        private boolean dragged;
+        private float touchStartX, touchStartY;
+        private long gestureEpoch;
 
         @Override
         public boolean onTouchEvent(MotionEvent event) {
-            if (app != null && app.getApplicationListener() instanceof SphereEngine) {
-                SphereEngine engine = (SphereEngine) app.getApplicationListener();
-                if (!engine.isOverlayInteractive()) {
-                    isDragging = false;
-                    return false;
-                }
-            }
-
             int action = event.getActionMasked();
-            switch (action) {
-                case MotionEvent.ACTION_DOWN:
-                    touchStartX = event.getX();
-                    touchStartY = event.getY();
-                    isDragging = false;
-                    forwardToGdx(event);
-                    return true;
-
-                case MotionEvent.ACTION_MOVE:
-                    float dx = event.getX() - touchStartX;
-                    float dy = event.getY() - touchStartY;
-                    if (dx * dx + dy * dy > DRAG_THRESHOLD_PX * DRAG_THRESHOLD_PX) {
-                        isDragging = true;
-                    }
-                    if (isDragging) {
-                        forwardToGdx(event);
-                        return true;
-                    }
-                    return true;
-
-                case MotionEvent.ACTION_UP:
-                    if (isDragging) {
-                        forwardToGdx(event);
-                        isDragging = false;
-                        return true;
-                    } else {
-                        MotionEvent cancelEvent = MotionEvent.obtain(event);
-                        cancelEvent.setAction(MotionEvent.ACTION_CANCEL);
-                        forwardToGdx(cancelEvent);
-                        cancelEvent.recycle();
-                        isDragging = false;
-                        return false;
-                    }
-
-                case MotionEvent.ACTION_CANCEL:
-                    isDragging = false;
-                    forwardToGdx(event);
-                    return false;
+            if (action == MotionEvent.ACTION_DOWN) {
+                SphereEngine engine = interactiveEngine();
+                if (engine == null) return false;
+                ownsGesture = true;
+                dragged = false;
+                gestureEpoch = homeWindowEpoch;
+                touchStartX = event.getX();
+                touchStartY = event.getY();
             }
-            return false;
+            if (!ownsGesture) return false;
+            SphereEngine engine = interactiveEngine();
+            if (engine == null || gestureEpoch != homeWindowEpoch) {
+                cancelGesture();
+                return true;
+            }
+            float dx = event.getX() - touchStartX;
+            float dy = event.getY() - touchStartY;
+            dragged |= dx * dx + dy * dy > touchSlop * touchSlop
+                    || action == MotionEvent.ACTION_POINTER_DOWN;
+            forwardToGdx(event);
+            if (action == MotionEvent.ACTION_UP && !dragged) {
+                getLocationOnScreen(screenOrigin);
+                engine.onWallpaperTapCommand(Math.round(screenOrigin[0] + event.getX()),
+                        Math.round(screenOrigin[1] + event.getY()), gestureEpoch);
+            }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) ownsGesture = false;
+            return true;
+        }
+
+        private SphereEngine interactiveEngine() {
+            if (app == null || !(app.getApplicationListener() instanceof SphereEngine)) return null;
+            SphereEngine engine = (SphereEngine) app.getApplicationListener();
+            return engine.isOverlayInteractive() ? engine : null;
+        }
+
+        private void cancelGesture() {
+            if (!ownsGesture) return;
+            long now = SystemClock.uptimeMillis();
+            MotionEvent cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, touchStartX, touchStartY, 0);
+            forwardToGdx(cancel);
+            cancel.recycle();
+            ownsGesture = false;
         }
 
         private void forwardToGdx(MotionEvent event) {
-            if (app != null) {
-                com.badlogic.gdx.Graphics g = app.getGraphics();
-                if (g instanceof com.badlogic.gdx.backends.android.AndroidGraphics) {
-                    View v = ((com.badlogic.gdx.backends.android.AndroidGraphics) g).getView();
-                    if (v != null) {
-                        MotionEvent clone = MotionEvent.obtain(event);
-                        if (overlayParams != null) {
-                            clone.offsetLocation(overlayParams.x, overlayParams.y);
-                        }
-                        v.dispatchTouchEvent(clone);
-                        clone.recycle();
-                    }
-                }
-            }
+            if (app == null || !(app.getGraphics() instanceof com.badlogic.gdx.backends.android.AndroidGraphics)) return;
+            View surface = ((com.badlogic.gdx.backends.android.AndroidGraphics) app.getGraphics()).getView();
+            if (surface == null) return;
+            MotionEvent clone = MotionEvent.obtain(event);
+            getLocationOnScreen(screenOrigin);
+            clone.offsetLocation(screenOrigin[0], screenOrigin[1]);
+            surface.dispatchTouchEvent(clone);
+            clone.recycle();
         }
 
         @Override

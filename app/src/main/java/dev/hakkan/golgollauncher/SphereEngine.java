@@ -337,11 +337,13 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
     private GlyphLayout hintLayout;
 
     // ─── Page Isolation State ───────────────────────────────────────────
-    private float currentXOffset = 0f;     // 0.0–1.0 from onOffsetsChanged
-    private float xOffsetStep = 0f;        // Fraction per page
-    private int activePage = -1;            // User-configured target page
+    private volatile float currentXOffset = 0f;     // 0.0–1.0 from onOffsetsChanged
+    private volatile float xOffsetStep = 0f;        // Fraction per page
+    private int activePage = 0;            // User-configured target page
     private boolean lastOverlayInteractive;
     private int lastOverlaySize;
+    private int lastOverlayCenterX;
+    private int lastOverlayCenterY;
     private long lastOverlayEpoch = -1;
     private volatile float pageVisibility = 1f;     // 0.0 (hidden) → 1.0 (full render)
     private long renderedHomeReveal;
@@ -393,7 +395,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
      * where the wallpaper was applied or last restarted; swiping N pages away hides
      * it, swiping back shows it.
      *
-     * Incremented/decremented in {@link #commitPageSwipe} after each committed
+     * Incremented/decremented in {@link #onHomePageSwipe} after each committed
      * horizontal page swipe when offsets are not live (see {@link #offsetEverSeen}
      * / {@link #lastOffsetTimeNanos}).  Clamped to [0, 8] so boundary pages always
      * re-sync after enough swipes.
@@ -406,45 +408,9 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
      * at the extremes re-syncs when the user reaches the first or last page.
      */
     private int inferredPage = 0;
+    private float fallbackOffset = Float.NaN;
 
-    // ─── Per-gesture horizontal drag accumulation (for page inference) ──
-
-    /**
-     * Accumulated horizontal drag (screen pixels) for the current gesture,
-     * reset at the start of each new gesture (first pan() after idle/touchdown).
-     * Used to decide whether the swipe committed a full page change.
-     *
-     * Written and read on the GL thread (GestureDetector callbacks run on the
-     * GL thread) — plain float, no volatile needed.
-     */
-    private float totalDx = 0f;
-
-    /**
-     * Accumulated vertical drag (screen pixels) for the current gesture.
-     * Used alongside {@link #totalDx} to reject near-vertical swipes from the
-     * page-inference path (they are likely pull-down notification shade gestures,
-     * not horizontal page swipes).
-     */
-    private float totalDy = 0f;
-
-    /**
-     * True while a pan gesture is in progress (between the first pan() call
-     * and panStop/fling).  Set to {@code false} initially and on reset; set
-     * to {@code true} on the first pan() call after a touch-down.  Allows
-     * {@link #pan} to detect the start of a new gesture and reset totalDx/totalDy.
-     */
-    private boolean panInProgress = false;
-
-    /**
-     * Guard flag that prevents double-counting a committed page swipe.
-     * A fling can follow a panStop; without this flag both would each try to
-     * count the same gesture.  Set to {@code true} the first time a gesture
-     * is counted (in either panStop or fling); reset to {@code false} at the
-     * start of each new gesture.
-     *
-     * Written and read on the GL thread — plain boolean, no volatile needed.
-     */
-    private boolean gestureCounted = false;
+    private boolean panInProgress;
 
     // ─── Visibility ─────────────────────────────────────────────────────
     private boolean isVisible = true;
@@ -901,7 +867,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
         // User-facing value is 1-based (UI: 1 = first page, SeekBar range 1..9).
         // Internally we use 0-based index for all page-visibility math.
         // Default raw value 1 → internal 0 (first page).
-        activePage = Math.max(-1, prefs.getInt("pref_active_page", 0) - 1);
+        activePage = Math.max(0, prefs.getInt("pref_active_page", 1) - 1);
 
         // Sphere radius: pref value 20–100 mapped to world units 3.0–8.0
         int radiusPref = prefs.getInt("pref_sphere_radius", 50);
@@ -976,7 +942,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
         if (pinnedGroupName != null) speedPref = prefs.getInt("pref_rotation_speed_" + pinnedGroupName, speedPref);
         sb.append(speedPref).append('|');
         
-        sb.append(prefs.getInt("pref_active_page", 0)).append('|'); // raw 1-based value (UI default)
+        sb.append(prefs.getInt("pref_active_page", 1)).append('|'); // raw 1-based value (UI default)
         sb.append(prefs.getInt("pref_total_pages", 3)).append('|');
         
         String fpsPref = prefs.getString("pref_target_fps", "120");
@@ -2044,16 +2010,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
                 idleTimer = 0f;
                 idleBlend = 0f;
 
-                // ─── Page-inference: detect gesture start and accumulate drag ─
-                // Detect new gesture start: first pan() call after idle/touchdown.
-                if (!panInProgress) {
-                    panInProgress = true;
-                    gestureCounted = false;
-                    totalDx = 0f;
-                    totalDy = 0f;
-                }
-                totalDx += deltaX;
-                totalDy += deltaY;
+                panInProgress = true;
 
                 // ─── Launcher-claim guard: suppress rotation while zoomed ─────
                 // wallpaperZoom > ZOOM_CLAIM_THRESHOLD means the launcher has claimed
@@ -2061,7 +2018,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
                 // slide in cleanly without also spinning the sphere.  Page-inference
                 // accumulation continues above so the dead-reckoning counter is not
                 // disrupted; only the actual sphere rotation is suppressed here.
-                // (Page inference already filters zoom >= 0.2f in commitPageSwipe,
+                // (Page inference already filters zoom >= 0.2f in onHomePageSwipe,
                 // so the thresholds are compatible and non-conflicting.)
                 if (!isLockScreenShowing() && wallpaperZoom > ZOOM_CLAIM_THRESHOLD) {
                     // Launcher owns this gesture — sphere does not rotate.
@@ -2122,7 +2079,6 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
                 if (edgeClaimedGesture) {
                     edgeClaimedGesture = false;
                     panInProgress = false;
-                    gestureCounted = true; // never page-count a system gesture
                     return false;
                 }
 
@@ -2131,15 +2087,6 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
                 // allow the revert to be triggered up to CLAIM_WINDOW_NS after here.
                 lastGestureEndNanos = System.nanoTime();
 
-                // Page inference: try to commit a page swipe on gesture end.
-                // Pass velocityX/Y so commitPageSwipe() can use the fling-velocity
-                // path (path B) to match One UI's fling-commit semantics for fast
-                // short swipes that travel less than 30 % of the screen width.
-                // gestureCounted guard prevents double-counting if panStop also fired.
-                if (!gestureCounted) {
-                    commitPageSwipe(velocityX, velocityY);
-                    gestureCounted = true;
-                }
                 // Reset gesture tracking for next gesture.
                 panInProgress = false;
 
@@ -2180,20 +2127,12 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
                 if (edgeClaimedGesture) {
                     edgeClaimedGesture = false;
                     panInProgress = false;
-                    gestureCounted = true; // never page-count a system gesture
                     return false;
                 }
 
                 // Record gesture-end time for the launcher-claim revert window.
                 lastGestureEndNanos = System.nanoTime();
 
-                // Page inference: try to commit a page swipe on gesture end.
-                // No fling velocity available here (slow-drag stop), so pass 0,0.
-                // gestureCounted guard prevents double-counting if fling follows.
-                if (!gestureCounted) {
-                    commitPageSwipe(0f, 0f);
-                    gestureCounted = true;
-                }
                 // Reset gesture tracking for next gesture.
                 panInProgress = false;
                 return true;
@@ -2308,9 +2247,6 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
                     pinchActive = false;
                     // Reset page-inference gesture state for the new touch sequence.
                     panInProgress = false;
-                    gestureCounted = false;
-                    totalDx = 0f;
-                    totalDy = 0f;
 
                     // ── Edge exclusion zones (issue #14, round 2) ────────────────
                     // Gestures STARTING at the screen's top or bottom edge belong to
@@ -2382,9 +2318,6 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
                 edgeClaimedGesture = false;
                 // Reset page-inference gesture state on cancellation.
                 panInProgress = false;
-                gestureCounted = false;
-                totalDx = 0f;
-                totalDy = 0f;
                 return super.touchCancelled(screenX, screenY, pointer, button);
             }
 
@@ -2405,122 +2338,22 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
     //  Page Inference — Dead-reckoning for offset-silent launchers
     // ═══════════════════════════════════════════════════════════════════════
 
-    /**
-     * Attempts to commit a horizontal page swipe to the dead-reckoning
-     * {@link #inferredPage} counter.  Called at the end of each pan/fling
-     * gesture (in {@code panStop} and {@code fling}) when the gesture has
-     * NOT already been counted ({@link #gestureCounted} guard prevents
-     * double-counting when both callbacks fire for the same gesture).
-     *
-     * <p>Conditions required to count a page change (all must be true for ALL paths):
-     * <ol>
-     *   <li>Not in preview mode — inference never runs in preview; the sphere
-     *       is always fully visible there and previewStateChange forces
-     *       pageVisibility = 1.</li>
-     *   <li>Not a two-finger pinch — pinchActive gates out this path so only
-     *       one-finger horizontal swipes are counted as page changes.</li>
-     *   <li>Wallpaper not zoomed ({@code wallpaperZoom < 0.2f}) — One UI zooms
-     *       the wallpaper during drawer/recents/edit mode; swipes in those
-     *       contexts should not advance the page counter.</li>
-     *   <li>Offsets are not live (see {@link #offsetEverSeen} /
-     *       {@link #lastOffsetTimeNanos}) — the offset path handles visibility
-     *       when the launcher continuously reports page positions.</li>
-     * </ol>
-     *
-     * <p>A page change is counted when EITHER of these conditions is satisfied:
-     * <ul>
-     *   <li><b>Slow committed drag (path A)</b>: |totalDx| &gt; 0.30 × viewportW
-     *       AND |totalDx| &gt; 1.5 × |totalDy|.  The 30 % threshold (lowered from
-     *       35 %) better matches launchers that commit pages at a smaller travel.</li>
-     *   <li><b>Velocity flick (path B)</b>: gesture ended in {@code fling()} with
-     *       |velocityX| &gt; 1 200 px/s AND |velocityX| &gt; 1.5 × |velocityY| AND
-     *       |totalDx| &gt; 0.04 × viewportW.  The tiny travel floor (4 %) rejects
-     *       micro-jitter events that are not real lateral swipes.  This path
-     *       matches Samsung One UI's fling-commit semantics where a short fast
-     *       flick changes pages even when the finger traveled less than 30 % of
-     *       screen width.</li>
-     * </ul>
-     *
-     * <p>Note on rotation drags: a horizontal rotation drag on the sphere is the
-     * same physical gesture as a page swipe on One UI — the launcher scrolls its
-     * pages regardless of whether the wallpaper consumed the touch.  Counting such
-     * drags here is therefore correct: if the launcher committed a page change,
-     * our dead-reckoning counter should too.
-     *
-     * <p>Direction: totalDx (or velocityX for path B) &lt; 0 → next page
-     * (inferredPage++); &gt; 0 → previous page (inferredPage--).
-     * Clamped to [0, 8]; reaching 0 or 8 re-syncs the counter at the
-     * launcher's boundary even if prior drift accumulated.
-     *
-     * <p>Called on the GL thread (GestureDetector callbacks run on GL thread).
-     * All fields accessed here are GL-thread-owned — no synchronization needed.
-     *
-     * @param velocityX  Fling velocity in px/s along X (positive = right); 0 when called
-     *                   from panStop (no fling velocity available).
-     * @param velocityY  Fling velocity in px/s along Y; 0 when called from panStop.
-     */
-    private void commitPageSwipe(float velocityX, float velocityY) {
-        // Skip inference in preview: sphere always fully visible there.
-        if (isPreviewMode || isLockScreenShowing()) return;
-        // Skip inference in activity mode: no launcher pages exist.
-        if (activityMode) return;
-
-        // Skip if two-finger pinch is active (pinch swipes are not page changes).
-        if (pinchActive) return;
-
-        // Skip if launcher offsets are live — the offset path handles visibility.
-        // "Live" means the launcher has ever reported a valid step AND a step > 0
-        // arrived within the last 10 seconds (recency guard, see offsetEverSeen /
-        // lastOffsetTimeNanos).  An isolated spurious OEM event expires after 10 s
-        // so dead-reckoning resumes automatically on offset-silent launchers.
-        boolean offsetsLive = offsetEverSeen
-                && (System.nanoTime() - lastOffsetTimeNanos) < 10_000_000_000L;
-        if (offsetsLive) return;
-
-        // ─── Drawer guard (accessibility service): drawer page swipes must not
-        // advance the home-screen dead-reckoning counter. On One UI, the user
-        // can swipe between pages inside the app drawer — those swipes reach
-        // the wallpaper and would otherwise move inferredPage incorrectly.
-        if (isA11yDrawerOpenFresh()) return;
-
-        // Zoom filter: drawer/recents/edit-mode swipes should not change page.
-        if (wallpaperZoom >= 0.2f) return;
-
-        float viewportWidth = Gdx.graphics.getWidth();
-
-        // ─── Path A: slow committed drag ───────────────────────────────────
-        // |totalDx| > 30 % viewport AND horizontal dominates vertical.
-        boolean slowDrag = Math.abs(totalDx) > viewportWidth * 0.30f
-                && Math.abs(totalDx) > 1.5f * Math.abs(totalDy);
-
-        // ─── Path B: velocity flick (matches One UI fling-commit semantics) ──
-        // |velocityX| > 1200 px/s AND horizontal dominates vertical AND a tiny
-        // travel floor (4 % viewport) rejects micro-jitter events.
-        boolean velocityFlick = Math.abs(velocityX) > 1200f
-                && Math.abs(velocityX) > 1.5f * Math.abs(velocityY)
-                && Math.abs(totalDx) > viewportWidth * 0.04f;
-
-        if (!slowDrag && !velocityFlick) return;
-
-        // Direction: use velocityX for path B (more accurate for fast flicks),
-        // totalDx for path A.  Both are negative for left-swipe (→ next page).
-        float directionSignal = velocityFlick ? velocityX : totalDx;
-        int delta = directionSignal < 0 ? 1 : -1;
-        SharedPreferences sharedPrefs = PreferenceManager.getDefaultSharedPreferences(context);
-        int totalPages = sharedPrefs.getInt("pref_total_pages", 3);
-        if (xOffsetStep > 0f && offsetsLive) {
-            totalPages = Math.round(1f / xOffsetStep) + 1;
-        } else if (LauncherStateService.LauncherState.serviceConnected 
-                && (System.nanoTime() - LauncherStateService.LauncherState.updatedNanos) < 5_000_000_000L
-                && LauncherStateService.LauncherState.pageCount > 0) {
-            totalPages = LauncherStateService.LauncherState.pageCount;
-        }
-        int maxPageIdx = Math.max(0, totalPages - 1);
-        inferredPage = MathUtils.clamp(inferredPage + delta, 0, maxPageIdx);
-
-        Log.d(TAG, "commitPageSwipe: totalDx=" + totalDx + " velocityX=" + velocityX
-                + " path=" + (velocityFlick ? "FLING" : "DRAG")
-                + " → inferredPage=" + inferredPage);
+    /** Tracks page changes when the launcher sends touches without changing its wallpaper offset. */
+    void onHomePageSwipe(float dx, float dy, float duration, long windowEpoch) {
+        if (isPreviewMode || isLockScreenShowing()
+                || !(context instanceof GolGolWallpaperService)) return;
+        GolGolWallpaperService wallpaper = (GolGolWallpaperService) context;
+        if (wallpaper.getHomeWindowEpoch() != windowEpoch || !wallpaper.shouldShowSphere()
+                || !isHomeWorkspaceVisible(wallpaper, true)) return;
+        if (LauncherStateService.LauncherState.homeConfirmed
+                && LauncherStateService.LauncherState.page > 0
+                && System.nanoTime() - LauncherStateService.LauncherState.updatedNanos < 5_000_000_000L) return;
+        int direction = WallpaperTapPolicy.homePageSwipeDirection(dx, dy, duration, Gdx.graphics.getWidth());
+        if (direction == 0) return;
+        int totalPages = xOffsetStep > 0f ? Math.round(1f / xOffsetStep) + 1
+                : PreferenceManager.getDefaultSharedPreferences(context).getInt("pref_total_pages", 3);
+        inferredPage = MathUtils.clamp(inferredPage + direction, 0, Math.max(0, totalPages - 1));
+        fallbackOffset = currentXOffset;
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -2839,7 +2672,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
      *
      * When offsets are not live (see {@link #offsetEverSeen} /
      * {@link #lastOffsetTimeNanos}), this method uses the dead-reckoning
-     * {@link #inferredPage} counter maintained by {@link #commitPageSwipe()}.
+     * {@link #inferredPage} counter maintained by {@link #onHomePageSwipe(float, float, float, long)}.
      * The same falloff formula is applied so behaviour is identical to the
      * offset path at the page level.
      *
@@ -2923,15 +2756,18 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
         boolean offsetsLive = offsetEverSeen;
 
         float step = xOffsetStep > 0f ? xOffsetStep : (totalPages > 1 ? 1f / (totalPages - 1) : 0f);
-        if (targetActivePage < 0) {
-            targetVisibility = 1f;
-        } else if (LauncherStateService.LauncherState.homeConfirmed
-                && LauncherStateService.LauncherState.page > 0) {
+        if (!Float.isNaN(fallbackOffset) && Math.abs(currentXOffset - fallbackOffset) > .001f) {
+            fallbackOffset = Float.NaN;
+        }
+        if (LauncherStateService.LauncherState.homeConfirmed
+                && LauncherStateService.LauncherState.page > 0
+                && System.nanoTime() - LauncherStateService.LauncherState.updatedNanos < 5_000_000_000L) {
             inferredPage = LauncherStateService.LauncherState.page - 1;
             float pageDistance = Math.abs(inferredPage - targetActivePage);
             targetVisibility = MathUtils.clamp(1f - (pageDistance - 0.3f) * 1.5f, 0f, 1f);
-        } else if (step > 0f && offsetsLive) {
+        } else if (step > 0f && offsetsLive && Float.isNaN(fallbackOffset)) {
             float currentPage = currentXOffset / step;
+            inferredPage = Math.round(currentPage);
             float pageDistance = Math.abs(currentPage - targetActivePage);
             targetVisibility = MathUtils.clamp(1f - (pageDistance - 0.3f) * 1.5f, 0f, 1f);
         } else {
@@ -2968,9 +2804,12 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
             GolGolWallpaperService wallpaper = (GolGolWallpaperService) context;
             long epoch = wallpaper.getHomeWindowEpoch();
             if (interactive != lastOverlayInteractive || Math.abs(size - lastOverlaySize) > 5
-                    || (interactive && epoch != lastOverlayEpoch)) {
+                    || (interactive && (epoch != lastOverlayEpoch || centerX != lastOverlayCenterX
+                    || centerY != lastOverlayCenterY))) {
                 lastOverlayInteractive = interactive;
                 lastOverlaySize = size;
+                lastOverlayCenterX = centerX;
+                lastOverlayCenterY = centerY;
                 lastOverlayEpoch = epoch;
                 wallpaper.updateOverlay(interactive, centerX, centerY, size);
             }
@@ -3566,7 +3405,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
      *   <li>{@link #onWallpaperTapCommand} — belt-and-suspenders guard for the
      *       command path (One UI's drawer can be open even when a command fires
      *       if the zoom signal was missed).</li>
-     *   <li>{@link #commitPageSwipe} — prevents drawer page swipes from
+     *   <li>{@link #onHomePageSwipe} — prevents drawer page swipes from
      *       incrementing the home-screen dead-reckoning counter.</li>
      * </ol>
      *
@@ -3585,6 +3424,7 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
 
     public boolean isOverlayInteractive() {
         return context instanceof GolGolWallpaperService
+                && LauncherStateService.LauncherState.serviceConnected
                 && LauncherStateService.LauncherState.homeConfirmed
                 && allowsWallpaperTap(((GolGolWallpaperService) context).getHomeWindowEpoch());
     }
@@ -3804,26 +3644,6 @@ public class SphereEngine implements ApplicationListener, AndroidWallpaperListen
             // The launcher will re-send the correct value if still zoomed; until then
             // assume home-screen view (zoom = 0) so direct-tap works immediately.
             wallpaperZoom = 0f;
-
-            // ─── Re-anchor dead-reckoning page counter on every visibility regain ──
-            // Every return to the home screen (from lock, recents, or any app) is a
-            // natural synchronisation point.  By resetting inferredPage to activePage
-            // here we bound drift to at most one home-screen session: any missed or
-            // extra page count can only misbehave until the user opens any app or
-            // locks the phone — after that the counter resets.  On offset-silent
-            // launchers this means the sphere always greets you on whatever page you
-            // return to, and hides when you swipe ≥1 page away within that session.
-            // On offset-reporting launchers (Pixel Launcher, etc.) this field is
-            // unused — the assignment is harmless.
-            if (!LauncherStateService.LauncherState.serviceConnected) {
-                int targetActivePage = activePage;
-
-                inferredPage = Math.max(0, targetActivePage);
-                Log.d(TAG, "setVisible: re-anchored inferredPage=" + inferredPage
-                        + " (activePage=" + targetActivePage + ")");
-            } else {
-                Log.d(TAG, "setVisible: skipped re-anchor, relying on LauncherStateService");
-            }
 
             // ─── Return animation: sphere fades/scales back in after a launch ──
             // If a launch was the reason the wallpaper became invisible, arm the

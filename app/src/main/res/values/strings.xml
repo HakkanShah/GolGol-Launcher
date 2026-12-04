@@ -206,7 +206,7 @@
     <string name="increment_total_pages">Increase total pages</string>
     <string name="sphere_gestures">Gestures</string>
     <string name="sphere_block">Keep swipes on the sphere</string>
-    <string name="sphere_block_summary">Capture home screen swipes when optional launcher detection confirms the workspace.</string>
+    <string name="sphere_block_summary">Start a drag inside the sphere to spin it. Requires Display over other apps and launcher detection.</string>
     <string name="sphere_radius">Gesture capture area</string>
     <string name="sphere_picker_unavailable">Android’s live wallpaper preview is unavailable.</string>
     <string name="sphere_slider_value">%1$s · %2$d%%</string>

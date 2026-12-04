@@ -19,6 +19,15 @@ final class WallpaperTapPolicy {
         return zoom >= 0f && zoom < .05f;
     }
 
+    static int homePageSwipeDirection(float dx, float dy, float durationSeconds, float width) {
+        float horizontal = Math.abs(dx);
+        if (width <= 0f || durationSeconds <= 0f || horizontal <= 1.5f * Math.abs(dy)) return 0;
+        boolean longSwipe = horizontal >= width * .30f;
+        boolean flick = horizontal >= width * .04f && horizontal / durationSeconds >= 1200f;
+        if (!longSwipe && !flick) return 0;
+        return dx < 0f ? 1 : -1;
+    }
+
     void down(float x, float y) {
         down = true;
         dragged = false;

@@ -49,4 +49,17 @@ public class WallpaperTapPolicyTest {
         assertFalse(WallpaperTapPolicy.isWorkspaceZoom(Float.NaN));
         assertFalse(WallpaperTapPolicy.isWorkspaceZoom(-1f));
     }
+    @Test
+    public void horizontalPageSwipesMoveInBothDirections() {
+        org.junit.Assert.assertEquals(1, WallpaperTapPolicy.homePageSwipeDirection(-320, 10, .8f, 1000));
+        org.junit.Assert.assertEquals(-1, WallpaperTapPolicy.homePageSwipeDirection(150, 10, .08f, 1000));
+    }
+
+    @Test
+    public void verticalAndShortSwipesDoNotChangeHomePage() {
+        org.junit.Assert.assertEquals(0, WallpaperTapPolicy.homePageSwipeDirection(30, -450, .1f, 1000));
+        org.junit.Assert.assertEquals(0, WallpaperTapPolicy.homePageSwipeDirection(30, 450, .1f, 1000));
+        org.junit.Assert.assertEquals(0, WallpaperTapPolicy.homePageSwipeDirection(20, 0, .01f, 1000));
+        org.junit.Assert.assertEquals(0, WallpaperTapPolicy.homePageSwipeDirection(-120, 0, 1f, 1000));
+    }
 }
