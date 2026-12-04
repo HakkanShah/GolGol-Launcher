@@ -24,6 +24,13 @@ import dev.hakkan.golgollauncher.R;
 
 public class DashboardFragment extends Fragment {
 
+    private MaterialSwitch updateNotifications;
+    private final androidx.activity.result.ActivityResultLauncher<String> notificationPermission =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                    granted -> {
+                        if (granted) enableUpdateNotifications();
+                    });
+
     private SharedPreferences prefs;
     private TextView tvIconPackStatus;
     private dev.hakkan.golgollauncher.IconPackManager iconPackManager;
@@ -55,6 +62,21 @@ public class DashboardFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         prefs = PreferenceManager.getDefaultSharedPreferences(requireContext());
+
+        updateNotifications = view.findViewById(R.id.switch_update_notifications);
+        refreshUpdateNotifications();
+        updateNotifications.setOnClickListener(v -> {
+            if (!updateNotifications.isChecked()) {
+                dev.hakkan.golgollauncher.UpdateNotificationJob.setEnabled(requireContext(), false);
+            } else if (android.os.Build.VERSION.SDK_INT >= 33
+                    && requireContext().checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED) {
+                updateNotifications.setChecked(false);
+                notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS);
+            } else {
+                enableUpdateNotifications();
+            }
+        });
 
         view.findViewById(R.id.btn_support_issue).setOnClickListener(v ->
                 dev.hakkan.golgollauncher.SupportReport.compose(requireContext(), false));
@@ -120,9 +142,24 @@ public class DashboardFragment extends Fragment {
         }
     }
 
+    private void refreshUpdateNotifications() {
+        if (updateNotifications != null) {
+            updateNotifications.setChecked(dev.hakkan.golgollauncher.UpdateNotificationJob.isEnabled(requireContext()));
+        }
+    }
+
+    private void enableUpdateNotifications() {
+        if (!dev.hakkan.golgollauncher.UpdateNotificationJob.setEnabled(requireContext(), true)) {
+            android.widget.Toast.makeText(requireContext(), R.string.update_notifications_unavailable,
+                    android.widget.Toast.LENGTH_LONG).show();
+        }
+        refreshUpdateNotifications();
+    }
+
     @Override
     public void onResume() {
         super.onResume();
+        refreshUpdateNotifications();
         requireActivity().setTitle(R.string.nav_settings);
     }
 

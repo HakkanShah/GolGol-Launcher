@@ -68,7 +68,19 @@ public class LiveWallpaperSettings extends AppCompatActivity {
     @Override
     protected void onPostResume() {
         super.onPostResume();
-        if (appUpdates != null) appUpdates.onResume();
+        if (appUpdates == null) return;
+        if (UpdateNotificationJob.ACTION_OPEN_UPDATE.equals(getIntent().getAction())) {
+            getIntent().setAction(Intent.ACTION_MAIN);
+            appUpdates.check(true);
+        } else {
+            appUpdates.onResume();
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
     }
 
     @Override

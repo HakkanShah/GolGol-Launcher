@@ -83,41 +83,58 @@ final class AppUpdates {
             showProgress(R.string.update_checking, true);
         }
         run(() -> {
-            JSONObject release = readRelease();
-            String tag = release.getString("tag_name");
-            PackageInfo installed = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0);
-            if (release.optBoolean("draft") || release.optBoolean("prerelease")
-                    || !isNewer(tag, installed.versionName)) {
-                deliver(() -> {
-                    preferences.edit().putLong("last_check", System.currentTimeMillis()).apply();
+            AvailableUpdate update = findAvailableUpdate(activity);
+            deliver(() -> {
+                long now = System.currentTimeMillis();
+                preferences.edit().putLong("last_check", now).apply();
+                if (update == null) {
                     if (manual) showStatus(R.string.update_check, R.string.update_current);
-                });
-                return;
-            }
-            JSONArray assets = release.getJSONArray("assets");
-            for (int i = 0; i < assets.length(); i++) {
-                JSONObject asset = assets.getJSONObject(i);
-                String name = asset.getString("name");
-                if (!name.equals("GolGol-Launcher.apk")
-                        && !name.equals("GolGolLauncher-" + tag.substring(1) + ".apk")
-                        && !name.equals("GolGol-Launcher-" + tag.substring(1) + "-debug.apk")) continue;
-                String url = "https://github.com/" + REPOSITORY + "/releases/download/" + tag + "/" + name;
-                String digest = asset.optString("digest");
-                long size = asset.optLong("size");
-                if (!url.equals(asset.optString("browser_download_url"))
-                        || !digest.matches("sha256:[0-9a-f]{64}") || size <= 0 || size > MAX_APK_BYTES) continue;
-                deliver(() -> {
-                    long now = System.currentTimeMillis();
-                    preferences.edit().putLong("last_check", now).apply();
-                    long dismissedAt = preferences.getLong("update_dismissed_at", 0);
-                    boolean dismissedRecently = tag.equals(preferences.getString("update_dismissed_tag", ""))
-                            && now >= dismissedAt && now - dismissedAt < REMINDER_INTERVAL;
-                    if (manual || !dismissedRecently) offer(tag, url, digest, size);
-                });
-                return;
-            }
-            throw new IOException("Missing verified update APK");
+                    return;
+                }
+                long dismissedAt = preferences.getLong("update_dismissed_at", 0);
+                boolean dismissedRecently = update.tag.equals(preferences.getString("update_dismissed_tag", ""))
+                        && now >= dismissedAt && now - dismissedAt < REMINDER_INTERVAL;
+                if (manual || !dismissedRecently) offer(update.tag, update.url, update.digest, update.size);
+            });
         }, manual ? R.string.update_check_failed : 0);
+    }
+
+    static AvailableUpdate findAvailableUpdate(android.content.Context context) throws Exception {
+        JSONObject release = readRelease();
+        String tag = release.getString("tag_name");
+        PackageInfo installed = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+        if (release.optBoolean("draft") || release.optBoolean("prerelease")
+                || !isNewer(tag, installed.versionName)) return null;
+        JSONArray assets = release.getJSONArray("assets");
+        for (int i = 0; i < assets.length(); i++) {
+            JSONObject asset = assets.getJSONObject(i);
+            String name = asset.getString("name");
+            if (!name.equals("GolGol-Launcher.apk")
+                    && !name.equals("GolGolLauncher-" + tag.substring(1) + ".apk")
+                    && !name.equals("GolGol-Launcher-" + tag.substring(1) + "-debug.apk")) continue;
+            String url = "https://github.com/" + REPOSITORY + "/releases/download/" + tag + "/" + name;
+            String digest = asset.optString("digest");
+            long size = asset.optLong("size");
+            if (url.equals(asset.optString("browser_download_url"))
+                    && digest.matches("sha256:[0-9a-f]{64}") && size > 0 && size <= MAX_APK_BYTES) {
+                return new AvailableUpdate(tag, url, digest, size);
+            }
+        }
+        throw new IOException("Missing verified update APK");
+    }
+
+    static final class AvailableUpdate {
+        final String tag;
+        final String url;
+        final String digest;
+        final long size;
+
+        AvailableUpdate(String tag, String url, String digest, long size) {
+            this.tag = tag;
+            this.url = url;
+            this.digest = digest;
+            this.size = size;
+        }
     }
 
     private void offer(String tag, String url, String digest, long size) {

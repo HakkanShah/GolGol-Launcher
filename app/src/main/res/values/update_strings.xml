@@ -18,4 +18,7 @@
     <string name="update_permission_message">Allow GolGol Launcher to install apps in Android Settings. Return here to confirm the downloaded update.</string>
     <string name="update_open_settings">Open Android Settings</string>
     <string name="update_install_failed">Couldn’t open the Android installer.</string>
+    <string name="update_notifications">Update notifications</string>
+    <string name="update_notification_body">Tap to review and download the update.</string>
+    <string name="update_notifications_unavailable">Couldn’t enable update notifications. Check Android’s notification settings for GolGol.</string>
 </resources>
