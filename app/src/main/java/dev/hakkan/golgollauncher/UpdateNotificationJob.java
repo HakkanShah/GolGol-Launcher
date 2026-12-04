@@ -32,8 +32,11 @@ public final class UpdateNotificationJob extends JobService {
     }
 
     public static boolean isEnabled(Context context) {
-        return preferences(context).getBoolean("notifications_enabled", false)
-                && canNotify(context);
+        return isOptedIn(context) && canNotify(context);
+    }
+
+    public static boolean isOptedIn(Context context) {
+        return preferences(context).getBoolean("notifications_enabled", false);
     }
 
     private static boolean canNotify(Context context) {

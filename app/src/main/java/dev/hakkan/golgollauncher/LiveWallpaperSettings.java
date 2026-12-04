@@ -63,7 +63,17 @@ import dev.hakkan.golgollauncher.ui.WidgetListFragment;
  * points the wallpaper picker's Settings button directly at this component.
  */
 public class LiveWallpaperSettings extends AppCompatActivity {
+    private static final long NOTIFICATION_REMINDER_INTERVAL = 24 * 60 * 60 * 1000L;
     private AppUpdates appUpdates;
+    private androidx.appcompat.app.AlertDialog notificationOnboarding;
+    private boolean requestingNotificationPermission;
+    private final androidx.activity.result.ActivityResultLauncher<String> notificationPermission =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                    granted -> {
+                        requestingNotificationPermission = false;
+                        if (granted) UpdateNotificationJob.setEnabled(this, true);
+                        if (appUpdates != null) appUpdates.onResume();
+                    });
 
     @Override
     protected void onPostResume() {
@@ -72,9 +82,72 @@ public class LiveWallpaperSettings extends AppCompatActivity {
         if (UpdateNotificationJob.ACTION_OPEN_UPDATE.equals(getIntent().getAction())) {
             getIntent().setAction(Intent.ACTION_MAIN);
             appUpdates.check(true);
-        } else {
+        } else if (!requestingNotificationPermission && !showNotificationOnboarding()) {
             appUpdates.onResume();
         }
+    }
+
+    private boolean showNotificationOnboarding() {
+        if (!Intent.ACTION_MAIN.equals(getIntent().getAction())) return false;
+        if (notificationOnboarding != null && notificationOnboarding.isShowing()) return true;
+        android.content.SharedPreferences prefs = getSharedPreferences("app_updates", MODE_PRIVATE);
+        boolean onboardingComplete = prefs.getBoolean("notification_onboarding_complete", false);
+        if (UpdateNotificationJob.isEnabled(this)) {
+            if (!onboardingComplete || prefs.contains("notification_reminder_at")) {
+                prefs.edit().putBoolean("notification_onboarding_complete", true)
+                        .remove("notification_reminder_at").apply();
+            }
+            return false;
+        }
+        boolean permissionLost = UpdateNotificationJob.isOptedIn(this);
+        if (!permissionLost && onboardingComplete) return false;
+        if (permissionLost) {
+            long now = System.currentTimeMillis();
+            long lastReminder = prefs.getLong("notification_reminder_at", 0);
+            if (now >= lastReminder && now - lastReminder < NOTIFICATION_REMINDER_INTERVAL) return false;
+        }
+        notificationOnboarding = new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setIcon(R.drawable.ic_update_bell)
+                .setTitle(permissionLost ? R.string.update_notification_restore_title : R.string.update_notifications)
+                .setMessage(permissionLost ? R.string.update_notification_restore : R.string.update_notification_onboarding)
+                .setNegativeButton(R.string.update_later,
+                        (dialog, which) -> finishNotificationOnboarding(false, permissionLost))
+                .setPositiveButton(permissionLost ? R.string.update_notification_restore_action : R.string.update_notification_enable,
+                        (dialog, which) -> finishNotificationOnboarding(true, permissionLost))
+                .setOnCancelListener(dialog -> finishNotificationOnboarding(false, permissionLost))
+                .show();
+        return true;
+    }
+
+    private void finishNotificationOnboarding(boolean enable, boolean permissionLost) {
+        android.content.SharedPreferences.Editor prefs = getSharedPreferences("app_updates", MODE_PRIVATE)
+                .edit().putBoolean("notification_onboarding_complete", true);
+        if (permissionLost) prefs.putLong("notification_reminder_at", System.currentTimeMillis());
+        prefs.apply();
+
+        if (enable) {
+            if (android.os.Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED
+                    && (!permissionLost || shouldShowRequestPermissionRationale(
+                            android.Manifest.permission.POST_NOTIFICATIONS))) {
+                requestingNotificationPermission = true;
+                notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS);
+                return;
+            }
+            if (!UpdateNotificationJob.setEnabled(this, true)) {
+                Intent settings = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+                try {
+                    startActivity(settings);
+                    return;
+                } catch (android.content.ActivityNotFoundException e) {
+                    android.widget.Toast.makeText(this, R.string.update_notifications_unavailable,
+                            android.widget.Toast.LENGTH_LONG).show();
+                }
+            }
+        }
+        if (appUpdates != null) appUpdates.onResume();
     }
 
     @Override
@@ -85,6 +158,7 @@ public class LiveWallpaperSettings extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (notificationOnboarding != null) notificationOnboarding.dismiss();
         if (appUpdates != null) appUpdates.close();
         super.onDestroy();
     }

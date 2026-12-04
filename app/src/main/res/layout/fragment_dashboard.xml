@@ -37,12 +37,31 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:text="@string/update_check" />
-        <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/switch_update_notifications"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:text="@string/update_notifications" />
+        <com.google.android.material.card.MaterialCardView
+            style="@style/Widget.GolGol.SettingsCard"
+            android:layout_marginVertical="8dp">
+            <LinearLayout style="@style/Widget.GolGol.DashboardRow">
+                <ImageView
+                    style="@style/Widget.GolGol.DashboardIcon"
+                    android:src="@drawable/ic_update_bell" />
+                <LinearLayout style="@style/Widget.GolGol.DashboardRowText">
+                    <TextView
+                        style="@style/Widget.GolGol.DashboardLabel"
+                        android:text="@string/update_notifications" />
+                    <TextView
+                        android:id="@+id/update_notifications_status"
+                        style="@style/Widget.GolGol.DashboardSummary"
+                        android:accessibilityLiveRegion="polite" />
+                </LinearLayout>
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switch_update_notifications"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:minHeight="48dp"
+                    android:contentDescription="@string/update_notifications" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_support_issue"
             style="@style/Widget.Material3.Button.OutlinedButton"

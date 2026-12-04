@@ -25,12 +25,7 @@ import dev.hakkan.golgollauncher.R;
 public class DashboardFragment extends Fragment {
 
     private MaterialSwitch updateNotifications;
-    private final androidx.activity.result.ActivityResultLauncher<String> notificationPermission =
-            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
-                    granted -> {
-                        if (granted) enableUpdateNotifications();
-                    });
-
+    private TextView updateNotificationsStatus;
     private SharedPreferences prefs;
     private TextView tvIconPackStatus;
     private dev.hakkan.golgollauncher.IconPackManager iconPackManager;
@@ -64,15 +59,12 @@ public class DashboardFragment extends Fragment {
         prefs = PreferenceManager.getDefaultSharedPreferences(requireContext());
 
         updateNotifications = view.findViewById(R.id.switch_update_notifications);
+        updateNotificationsStatus = view.findViewById(R.id.update_notifications_status);
         refreshUpdateNotifications();
         updateNotifications.setOnClickListener(v -> {
             if (!updateNotifications.isChecked()) {
                 dev.hakkan.golgollauncher.UpdateNotificationJob.setEnabled(requireContext(), false);
-            } else if (android.os.Build.VERSION.SDK_INT >= 33
-                    && requireContext().checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-                    != PackageManager.PERMISSION_GRANTED) {
-                updateNotifications.setChecked(false);
-                notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS);
+                refreshUpdateNotifications();
             } else {
                 enableUpdateNotifications();
             }
@@ -143,15 +135,25 @@ public class DashboardFragment extends Fragment {
     }
 
     private void refreshUpdateNotifications() {
-        if (updateNotifications != null) {
-            updateNotifications.setChecked(dev.hakkan.golgollauncher.UpdateNotificationJob.isEnabled(requireContext()));
-        }
+        if (updateNotifications == null) return;
+        boolean optedIn = dev.hakkan.golgollauncher.UpdateNotificationJob.isOptedIn(requireContext());
+        boolean enabled = dev.hakkan.golgollauncher.UpdateNotificationJob.isEnabled(requireContext());
+        updateNotifications.setChecked(optedIn);
+        updateNotificationsStatus.setText(enabled ? R.string.update_notifications_status_on
+                : optedIn ? R.string.update_notifications_status_blocked : R.string.update_notifications_status_off);
     }
 
     private void enableUpdateNotifications() {
         if (!dev.hakkan.golgollauncher.UpdateNotificationJob.setEnabled(requireContext(), true)) {
-            android.widget.Toast.makeText(requireContext(), R.string.update_notifications_unavailable,
-                    android.widget.Toast.LENGTH_LONG).show();
+            android.content.Intent settings = new android.content.Intent(
+                    android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, requireContext().getPackageName());
+            try {
+                startActivity(settings);
+            } catch (android.content.ActivityNotFoundException e) {
+                android.widget.Toast.makeText(requireContext(), R.string.update_notifications_unavailable,
+                        android.widget.Toast.LENGTH_LONG).show();
+            }
         }
         refreshUpdateNotifications();
     }

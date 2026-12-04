@@ -34,6 +34,7 @@ import javax.net.ssl.HttpsURLConnection;
 
 final class AppUpdates {
     private static final String REPOSITORY = "HakkanShah/GolGol-Launcher";
+    private static final String LATEST_RELEASE_URL = "https://github.com/" + REPOSITORY + "/releases/latest";
     private static final long CHECK_INTERVAL = 15 * 60 * 1000L;
     private static final long REMINDER_INTERVAL = 24 * 60 * 60 * 1000L;
     private static final long MAX_APK_BYTES = 100 * 1024 * 1024L;
@@ -180,6 +181,32 @@ final class AppUpdates {
                 .show();
     }
 
+    private void showCheckFailure(Exception error) {
+        int message = R.string.update_check_failed;
+        if (error instanceof ReleaseHttpException) {
+            int status = ((ReleaseHttpException) error).status;
+            if (status == 403 || status == 429) message = R.string.update_check_limited;
+        } else if (error instanceof java.net.UnknownHostException
+                || error instanceof java.net.SocketTimeoutException) {
+            message = R.string.update_check_connection;
+        }
+        dialog = new MaterialAlertDialogBuilder(activity)
+                .setTitle(R.string.update_problem)
+                .setMessage(message)
+                .setNegativeButton(R.string.update_view_github, (d, which) -> openReleasePage())
+                .setPositiveButton(R.string.update_retry, (d, which) ->
+                        activity.getWindow().getDecorView().post(() -> check(true)))
+                .show();
+    }
+
+    private void openReleasePage() {
+        try {
+            activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(LATEST_RELEASE_URL)));
+        } catch (android.content.ActivityNotFoundException e) {
+            message(R.string.update_browser_unavailable);
+        }
+    }
+
     private void showStatus(int title, int body) {
         dialog = new MaterialAlertDialogBuilder(activity)
                 .setTitle(title)
@@ -285,17 +312,34 @@ final class AppUpdates {
     private static JSONObject readRelease() throws Exception {
         HttpsURLConnection connection = open("https://api.github.com/repos/" + REPOSITORY
                 + "/releases/latest", "application/vnd.github+json");
-        try (InputStream input = connection.getInputStream()) {
-            ByteArrayOutputStream response = new ByteArrayOutputStream();
-            byte[] buffer = new byte[8192];
-            int count;
-            while ((count = input.read(buffer)) != -1) {
-                if (response.size() + count > 512 * 1024) throw new IOException("Release metadata too large");
-                response.write(buffer, 0, count);
+        try {
+            int status = connection.getResponseCode();
+            if (status != HttpsURLConnection.HTTP_OK) throw new ReleaseHttpException(status);
+            try (InputStream input = connection.getInputStream()) {
+                return parseRelease(input);
             }
-            return new JSONObject(new String(response.toByteArray(), java.nio.charset.StandardCharsets.UTF_8));
         } finally {
             connection.disconnect();
+        }
+    }
+
+    private static JSONObject parseRelease(InputStream input) throws Exception {
+        ByteArrayOutputStream response = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int count;
+        while ((count = input.read(buffer)) != -1) {
+            if (response.size() + count > 512 * 1024) throw new IOException("Release metadata too large");
+            response.write(buffer, 0, count);
+        }
+        return new JSONObject(new String(response.toByteArray(), java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    private static final class ReleaseHttpException extends IOException {
+        final int status;
+
+        ReleaseHttpException(int status) {
+            super("GitHub release request returned HTTP " + status);
+            this.status = status;
         }
     }
 
@@ -304,6 +348,7 @@ final class AppUpdates {
         connection.setConnectTimeout(15000);
         connection.setReadTimeout(20000);
         connection.setRequestProperty("Accept", accept);
+        connection.setRequestProperty("User-Agent", "GolGol-Launcher-Android");
         return connection;
     }
 
@@ -326,9 +371,13 @@ final class AppUpdates {
                 task.run();
             } catch (Exception e) {
                 Log.w("GolGolUpdates", "Update operation failed", e);
-                SupportReport.record(activity, "Update operation failed", e);
+                String event = e instanceof ReleaseHttpException
+                        ? "GitHub release check: HTTP " + ((ReleaseHttpException) e).status
+                        : "Update operation failed";
+                SupportReport.record(activity, event, e);
                 deliver(() -> {
-                    if (error != 0) showStatus(R.string.update_problem, error);
+                    if (error == R.string.update_check_failed) showCheckFailure(e);
+                    else if (error != 0) showStatus(R.string.update_problem, error);
                 });
             }
         });

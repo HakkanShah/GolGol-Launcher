@@ -21,4 +21,17 @@
     <string name="update_notifications">Update notifications</string>
     <string name="update_notification_body">Tap to review and download the update.</string>
     <string name="update_notifications_unavailable">Couldn’t enable update notifications. Check Android’s notification settings for GolGol.</string>
+    <string name="update_check_limited">GitHub is limiting update checks. You can still open the release page.</string>
+    <string name="update_check_connection">GolGol couldn’t reach GitHub. Check your connection or open the release page.</string>
+    <string name="update_view_github">View on GitHub</string>
+    <string name="update_retry">Retry</string>
+    <string name="update_browser_unavailable">No browser is available to open GitHub.</string>
+    <string name="update_notification_onboarding">Get an alert when a new version of GolGol Launcher is available.</string>
+    <string name="update_notification_enable">Enable notifications</string>
+    <string name="update_notification_restore">Android has turned off GolGol notifications. Turn them back on to get alerts about new versions.</string>
+    <string name="update_notification_restore_title">Update alerts are paused</string>
+    <string name="update_notification_restore_action">Restore alerts</string>
+    <string name="update_notifications_status_on">Alerts for new versions are on</string>
+    <string name="update_notifications_status_blocked">Blocked in Android settings</string>
+    <string name="update_notifications_status_off">Get an alert when a new version is available</string>
 </resources>

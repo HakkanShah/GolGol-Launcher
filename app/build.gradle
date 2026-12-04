@@ -10,8 +10,8 @@ android {
         applicationId "dev.hakkan.golgollauncher"
         minSdk rootProject.ext.androidMinSdk
         targetSdk rootProject.ext.androidTargetSdk
-        versionCode 34
-        versionName "3.6.0"
+        versionCode 35
+        versionName "3.6.1"
     }
 
     signingConfigs {
